@@ -16,10 +16,13 @@ def create_recommendation(
     if not evidence:
         raise ValueError("At least one evidence reference is required")
     run_id = payload.get("workflow_run_id")
-    if run_id is not None:
-        run = get_workflow(db, organization_id, run_id)
-        if run is None or run.site_id != payload["site_id"]:
-            raise LookupError("Related workflow run was not found for this organization and site")
+    if run_id is None:
+        raise ValueError("A recommendation must be linked to a workflow run")
+    run = get_workflow(db, organization_id, run_id)
+    if run is None or run.site_id != payload["site_id"]:
+        raise LookupError("Related workflow run was not found for this organization and site")
+    if run.status != "running" or run.current_step != "recommend":
+        raise ValueError("Recommendations can only be created after the workflow review passes")
     row = Recommendation(
         organization_id=organization_id,
         site_id=payload["site_id"],
