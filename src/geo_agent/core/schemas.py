@@ -65,3 +65,8 @@ class RecommendationSubmission(BaseModel):
 class RecommendationDecision(BaseModel):
     decision: Literal["approve", "reject"]
     note: str = Field(default="", max_length=5000)
+
+
+class SiteAuditRequest(BaseModel):
+    site_id: str = Field(default="default", min_length=1, max_length=255)
+    workflow_run_id: int = Field(gt=0)
