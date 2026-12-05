@@ -24,6 +24,10 @@ def review_workflow(
     decision = decision.upper()
     if decision not in DECISIONS:
         raise ValueError(f"Decision must be one of: {', '.join(sorted(DECISIONS))}")
+    if decision == "PASS" and not evidence:
+        raise ValueError("A PASS decision requires at least one evidence reference")
+    if decision != "PASS" and not feedback.strip():
+        raise ValueError("Feedback is required when a review does not pass")
 
     run = get_workflow(db, organization_id, run_id)
     if run is None:
