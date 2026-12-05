@@ -78,3 +78,23 @@ def test_missing_geo_optimizer_dependency_is_reported(monkeypatch):
         assert "geo-agent-mcp[geo-audit]" in str(exc)
     else:
         raise AssertionError("missing optional audit dependency should be explicit")
+
+
+def test_agent_cannot_forge_audit_step_submission():
+    db = make_session()
+    config = SiteConfig(
+        site_url="https://example.com",
+        organization_name="Example",
+        allowed_actions=["read", "audit"],
+    )
+    save_config(db, "org-a", config)
+    run = start_workflow(db, "org-a", "default")
+    for step in ("learn", "configure"):
+        run = submit_step(db, "org-a", run.id, step, {"ok": True})
+
+    try:
+        submit_step(db, "org-a", run.id, "audit", {"score": 100})
+    except ValueError as exc:
+        assert "geo_run_site_audit" in str(exc)
+    else:
+        raise AssertionError("agents must not forge audit results")
