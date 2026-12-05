@@ -13,6 +13,7 @@
 - [x] Start, inspect and submit workflow steps through REST and MCP
 - [x] Preserve step submission history and timestamps
 - [x] Route content work to an independent review gate
+- [x] Require GEO Optimizer adapter for the audit step
 - [ ] Cancellation and retry controls
 
 ## V0.3 — Independent review and feedback
@@ -26,15 +27,15 @@
 - [x] Severity, evidence and status tracking
 - [x] Independent confirm / dismiss / resolve decisions
 
-## V0.5 — Recommendations and audit integration
+## V0.5 — Recommendations and integrations
 - [x] Evidence-linked recommendations
 - [x] Priority, risk and acceptance criteria
 - [x] Independent approve / reject decision
 - [x] Optional GEO Optimizer site-audit adapter
+- [x] Optional Limelit Open visibility adapter
 - [x] Minimal operator console
-- [ ] Integrate Limelit AI visibility measurement adapter
-- [ ] Connect audit and monitoring findings to recommendation generation
+- [ ] Connect audit and visibility findings to recommendation generation
 
 ## Validation status
 
-Source code and focused tests have been added. The test suite has not yet been executed in a real Python environment in this session. Do not treat these milestones as production-verified until runtime tests and a deployment smoke test pass.
+The core workflow, review, anomaly, recommendation and adapter-guard service tests were mirrored into a local Python test harness and passed. The full repository test suite, live MCP transport tests and real GEO Optimizer/Limelit integration smoke tests remain pending.
