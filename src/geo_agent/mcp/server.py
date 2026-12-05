@@ -12,24 +12,18 @@ Base.metadata.create_all(bind=engine)
 mcp = FastMCP("geo-agent-mcp")
 
 
-def _authorize(token: str) -> None:
-    expected = settings()["api_token"]
-    if not expected or token != expected:
-        raise PermissionError("Agent access denied: provide the configured GEO_AGENT_API_TOKEN")
-
-
 @mcp.tool()
-def geo_access(token: str) -> dict:
-    """Authenticate an agent and return its authorized organization context."""
-    _authorize(token)
+def geo_access() -> dict:
+    """Return the organization context for this locally authorized MCP connection."""
+    if not settings()["api_token"]:
+        raise PermissionError("GEO_AGENT_API_TOKEN is not configured for this MCP server")
     return {"authorized": True, "organization_id": settings()["organization_id"],
             "capabilities": ["geo_learning", "site_config", "config_validation"]}
 
 
 @mcp.tool()
-def geo_learn(token: str, skill_id: str = "") -> dict:
+def geo_learn(skill_id: str = "") -> dict:
     """List GEO learning skills, or retrieve one skill by its ID."""
-    _authorize(token)
     if not skill_id:
         return {"skills": list_skills()}
     content = get_skill(skill_id)
@@ -39,18 +33,16 @@ def geo_learn(token: str, skill_id: str = "") -> dict:
 
 
 @mcp.tool()
-def geo_get_config(token: str, site_id: str = "default") -> dict:
-    """Read the current GEO configuration for the authorized organization."""
-    _authorize(token)
+def geo_get_config(site_id: str = "default") -> dict:
+    """Read the current GEO configuration for this MCP server's organization."""
     with SessionLocal() as db:
         config, version = get_config(db, settings()["organization_id"], site_id)
         return {"config": config.model_dump() if config else None, "version": version}
 
 
 @mcp.tool()
-def geo_save_config(token: str, config: dict) -> dict:
+def geo_save_config(config: dict) -> dict:
     """Validate and save GEO configuration. This never publishes website changes."""
-    _authorize(token)
     parsed = SiteConfig.model_validate(config)
     validation = validate_config(parsed)
     if not validation.valid:
