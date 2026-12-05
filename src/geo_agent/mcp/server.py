@@ -3,6 +3,7 @@ from __future__ import annotations
 from mcp.server.fastmcp import FastMCP
 
 from geo_agent.core.config import settings
+from geo_agent.core.audit_service import run_configured_site_audit
 from geo_agent.core.database import Base, SessionLocal, engine
 from geo_agent.core.config_service import get_config, save_config, validate_config
 from geo_agent.core.schemas import AnomalySubmission, RecommendationSubmission, SiteConfig
@@ -27,8 +28,8 @@ def geo_access() -> dict:
         "authorized": True,
         "organization_id": settings()["organization_id"],
         "capabilities": [
-            "geo_learning", "site_config", "workflow", "feedback",
-            "anomaly_reporting", "recommendations",
+            "geo_learning", "site_config", "workflow", "site_audit",
+            "feedback", "anomaly_reporting", "recommendations",
         ],
     }
 
@@ -104,6 +105,16 @@ def geo_get_feedback(run_id: int) -> dict:
         if get_workflow(db, settings()["organization_id"], run_id) is None:
             raise ValueError("Workflow run not found")
         return {"feedback": get_feedback(db, settings()["organization_id"], run_id)}
+
+
+@mcp.tool()
+@mcp.tool()
+def geo_run_site_audit(site_id: str, workflow_run_id: int) -> dict:
+    """Run the installed GEO Optimizer audit for a configured site and submit the workflow audit step."""
+    with SessionLocal() as db:
+        return run_configured_site_audit(
+            db, settings()["organization_id"], site_id, workflow_run_id
+        )
 
 
 @mcp.tool()
