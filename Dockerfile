@@ -1,7 +1,9 @@
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    GEO_SKILLS_DIR=/app/skills \
+    GEO_WEB_DIR=/app/web
 WORKDIR /app
 
 COPY pyproject.toml README.md ./
