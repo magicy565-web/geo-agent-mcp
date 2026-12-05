@@ -8,6 +8,11 @@ from geo_agent.core.config_service import get_config, save_config, validate_conf
 from geo_agent.core.schemas import SiteConfig
 from geo_agent.core.skills import get_skill, list_skills
 from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
+from geo_agent.core.review_service import get_feedback
+from geo_agent.core.anomaly_service import anomaly_dict, list_anomalies, report_anomaly
+from geo_agent.core.recommendation_service import (
+    create_recommendation, list_recommendations, recommendation_dict,
+)
 
 Base.metadata.create_all(bind=engine)
 mcp = FastMCP("geo-agent-mcp")
@@ -15,11 +20,17 @@ mcp = FastMCP("geo-agent-mcp")
 
 @mcp.tool()
 def geo_access() -> dict:
-    """Return the organization context for this locally authorized MCP connection."""
+    """Return the organization context for this trusted local MCP connection."""
     if not settings()["api_token"]:
         raise PermissionError("GEO_AGENT_API_TOKEN is not configured for this MCP server")
-    return {"authorized": True, "organization_id": settings()["organization_id"],
-            "capabilities": ["geo_learning", "site_config", "config_validation"]}
+    return {
+        "authorized": True,
+        "organization_id": settings()["organization_id"],
+        "capabilities": [
+            "geo_learning", "site_config", "workflow", "feedback",
+            "anomaly_reporting", "recommendations",
+        ],
+    }
 
 
 @mcp.tool()
@@ -53,14 +64,6 @@ def geo_save_config(config: dict) -> dict:
     return {"saved": True, "version": version, "validation": validation.model_dump()}
 
 
-def main() -> None:
-    mcp.run(transport="stdio")
-
-
-if __name__ == "__main__":
-    main()
-
-
 @mcp.tool()
 def geo_start_workflow(site_id: str = "default") -> dict:
     """Start a persisted standard GEO workflow for the configured organization."""
@@ -71,21 +74,73 @@ def geo_start_workflow(site_id: str = "default") -> dict:
 
 @mcp.tool()
 def geo_get_workflow(run_id: int) -> dict:
-    """Get the current status and submitted step results for a GEO workflow."""
+    """Get workflow status, submitted results and review feedback."""
     import json
     with SessionLocal() as db:
         run = get_workflow(db, settings()["organization_id"], run_id)
         if run is None:
             raise ValueError("Workflow run not found")
-        return {"id": run.id, "status": run.status, "current_step": run.current_step,
-                "results": json.loads(run.results_json)}
+        return {
+            "id": run.id,
+            "status": run.status,
+            "current_step": run.current_step,
+            "results": json.loads(run.results_json or "{}"),
+            "feedback": get_feedback(db, settings()["organization_id"], run_id),
+        }
 
 
 @mcp.tool()
 def geo_submit_workflow_step(run_id: int, step_id: str, result: dict) -> dict:
-    """Submit the current workflow step result; steps must be completed in order."""
+    """Submit the current workflow step; the review step is reserved for reviewers."""
     with SessionLocal() as db:
         run = submit_step(db, settings()["organization_id"], run_id, step_id, result)
         return {"id": run.id, "status": run.status, "current_step": run.current_step}
 
 
+@mcp.tool()
+def geo_get_feedback(run_id: int) -> dict:
+    """Retrieve independent reviewer feedback for a workflow run."""
+    with SessionLocal() as db:
+        if get_workflow(db, settings()["organization_id"], run_id) is None:
+            raise ValueError("Workflow run not found")
+        return {"feedback": get_feedback(db, settings()["organization_id"], run_id)}
+
+
+@mcp.tool()
+def geo_report_anomaly(payload: dict) -> dict:
+    """Report an observed GEO or workflow anomaly for independent review."""
+    with SessionLocal() as db:
+        row = report_anomaly(db, settings()["organization_id"], payload)
+        return anomaly_dict(row)
+
+
+@mcp.tool()
+def geo_get_anomalies(status: str = "") -> dict:
+    """List anomaly reports, optionally filtered by status."""
+    with SessionLocal() as db:
+        rows = list_anomalies(db, settings()["organization_id"], status or None)
+        return {"anomalies": [anomaly_dict(row) for row in rows]}
+
+
+@mcp.tool()
+def geo_create_recommendation(payload: dict) -> dict:
+    """Create an evidence-linked GEO recommendation for independent approval."""
+    with SessionLocal() as db:
+        row = create_recommendation(db, settings()["organization_id"], payload)
+        return recommendation_dict(row)
+
+
+@mcp.tool()
+def geo_get_recommendations(status: str = "") -> dict:
+    """List GEO recommendations, optionally filtered by status."""
+    with SessionLocal() as db:
+        rows = list_recommendations(db, settings()["organization_id"], status or None)
+        return {"recommendations": [recommendation_dict(row) for row in rows]}
+
+
+def main() -> None:
+    mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()
