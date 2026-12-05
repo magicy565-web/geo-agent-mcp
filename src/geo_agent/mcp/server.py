@@ -5,7 +5,7 @@ from mcp.server.fastmcp import FastMCP
 from geo_agent.core.config import settings
 from geo_agent.core.database import Base, SessionLocal, engine
 from geo_agent.core.config_service import get_config, save_config, validate_config
-from geo_agent.core.schemas import SiteConfig
+from geo_agent.core.schemas import AnomalySubmission, RecommendationSubmission, SiteConfig
 from geo_agent.core.skills import get_skill, list_skills
 from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
 from geo_agent.core.review_service import get_feedback
@@ -109,8 +109,9 @@ def geo_get_feedback(run_id: int) -> dict:
 @mcp.tool()
 def geo_report_anomaly(payload: dict) -> dict:
     """Report an observed GEO or workflow anomaly for independent review."""
+    parsed = AnomalySubmission.model_validate(payload)
     with SessionLocal() as db:
-        row = report_anomaly(db, settings()["organization_id"], payload)
+        row = report_anomaly(db, settings()["organization_id"], parsed.model_dump())
         return anomaly_dict(row)
 
 
@@ -125,8 +126,9 @@ def geo_get_anomalies(status: str = "") -> dict:
 @mcp.tool()
 def geo_create_recommendation(payload: dict) -> dict:
     """Create an evidence-linked GEO recommendation for independent approval."""
+    parsed = RecommendationSubmission.model_validate(payload)
     with SessionLocal() as db:
-        row = create_recommendation(db, settings()["organization_id"], payload)
+        row = create_recommendation(db, settings()["organization_id"], parsed.model_dump())
         return recommendation_dict(row)
 
 
