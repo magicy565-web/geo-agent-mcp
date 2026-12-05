@@ -64,5 +64,8 @@ def run_configured_site_audit(
         "citability": details.get("citability", {}),
     }
     payload = json.loads(json.dumps(payload, ensure_ascii=False, default=str))
-    submit_step(db, organization_id, workflow_run_id, "audit", payload)
+    submit_step(
+        db, organization_id, workflow_run_id, "audit", payload,
+        trusted_audit_result=True,
+    )
     return payload
