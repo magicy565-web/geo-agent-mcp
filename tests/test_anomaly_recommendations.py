@@ -7,6 +7,8 @@ from geo_agent.core.anomaly_service import report_anomaly, list_anomalies, revie
 from geo_agent.core.recommendation_service import (
     create_recommendation, list_recommendations, decide_recommendation,
 )
+from geo_agent.core.workflow_service import start_workflow, submit_step
+from geo_agent.core.review_service import review_workflow
 
 
 def make_session():
@@ -35,8 +37,16 @@ def test_anomaly_report_and_independent_resolution():
 
 def test_recommendation_requires_evidence_and_reviewer_decision():
     db = make_session()
+    run = start_workflow(db, "org-a", "site-a")
+    for step in ("learn", "configure", "audit", "content"):
+        run = submit_step(db, "org-a", run.id, step, {"step": step})
+    review_workflow(
+        db, "org-a", run.id, "PASS", "Content reviewed.",
+        ["https://example.com/review-evidence"], "reviewer",
+    )
     payload = {
-        "site_id": "site-a", "title": "Add product specification page",
+        "site_id": "site-a", "workflow_run_id": run.id,
+        "title": "Add product specification page",
         "problem": "Buyer questions are not answered on the site.",
         "action": "Publish a factual specification page.",
         "evidence": ["https://example.com/products"],
@@ -55,8 +65,10 @@ def test_recommendation_requires_evidence_and_reviewer_decision():
 
 def test_recommendation_without_evidence_is_rejected():
     db = make_session()
+    run = start_workflow(db, "org-a", "site-a")
     payload = {
-        "site_id": "site-a", "title": "Unsupported claim", "problem": "No evidence",
+        "site_id": "site-a", "workflow_run_id": run.id,
+        "title": "Unsupported claim", "problem": "No evidence",
         "action": "Make a claim", "evidence": [],
         "acceptance_criteria": "Should never be accepted.",
         "priority": "medium", "risk": "medium",
