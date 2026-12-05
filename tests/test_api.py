@@ -73,3 +73,14 @@ def test_review_endpoint_requires_separate_reviewer_token(monkeypatch):
     )
     assert feedback.status_code == 200
     assert feedback.json()["feedback"][0]["decision"] == "PASS"
+
+
+def test_reviewer_token_must_differ_from_agent_token(monkeypatch):
+    monkeypatch.setitem(settings(), "api_token", "same-secret")
+    monkeypatch.setitem(settings(), "review_token", "same-secret")
+    response = TestClient(app).post(
+        "/api/v1/workflows/1/review",
+        headers={"Authorization": "Bearer same-secret"},
+        json={"decision": "PASS", "evidence": ["https://example.com/evidence"]},
+    )
+    assert response.status_code == 503
