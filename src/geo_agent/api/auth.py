@@ -25,7 +25,12 @@ def require_agent(authorization: str | None = Header(default=None)) -> None:
 
 
 def require_reviewer(authorization: str | None = Header(default=None)) -> None:
-    _check_token(
-        settings()["review_token"], authorization,
-        "GEO_REVIEW_TOKEN is not configured",
-    )
+    cfg = settings()
+    if not cfg["review_token"] or secrets.compare_digest(
+        cfg["review_token"], cfg["api_token"]
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="GEO_REVIEW_TOKEN must be configured and differ from GEO_AGENT_API_TOKEN",
+        )
+    _check_token(cfg["review_token"], authorization, "GEO_REVIEW_TOKEN is not configured")
