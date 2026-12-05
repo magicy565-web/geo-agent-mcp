@@ -36,7 +36,8 @@ def review_workflow(
         raise ValueError("Workflow is not waiting for independent review")
 
     results = json.loads(run.results_json or "{}")
-    content = results.get("content", {}).get("latest")
+    content_entry = results.get("content", {})
+    content = content_entry.get("latest") or content_entry
     if not content:
         raise ValueError("Content submission is missing; review cannot proceed")
 
