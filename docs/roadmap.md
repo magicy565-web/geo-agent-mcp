@@ -38,4 +38,4 @@
 
 ## Validation status
 
-The core workflow, review, anomaly, recommendation and adapter-guard service tests were mirrored into a local Python test harness and passed. The full repository test suite, live MCP transport tests and real GEO Optimizer/Limelit integration smoke tests remain pending.
+A local mirror of the current core source and seven focused test files ran 25 tests successfully; Python compileall also passed for the mirrored modules and tests. This is a focused validation run, not a clean install or full test run from a Git clone. The repository currently has no GitHub Actions workflow files or status checks. Full repository pytest/ruff, MCP stdio/HTTP transport, Docker build, and live GEO Optimizer/Limelit integration smoke tests remain pending.
