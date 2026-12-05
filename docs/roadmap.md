@@ -11,7 +11,7 @@
 ## V0.2 — Standard workflow
 - [x] Persist workflow runs and ordered step states
 - [x] Start, inspect and submit workflow steps through REST and MCP
-- [x] Preserve step submissions and timestamps
+- [x] Preserve step submission history and timestamps
 - [x] Route content work to an independent review gate
 - [ ] Cancellation and retry controls
 
@@ -26,12 +26,15 @@
 - [x] Severity, evidence and status tracking
 - [x] Independent confirm / dismiss / resolve decisions
 
-## V0.5 — Recommendations
-- [x] Create evidence-linked recommendations
+## V0.5 — Recommendations and audit integration
+- [x] Evidence-linked recommendations
 - [x] Priority, risk and acceptance criteria
 - [x] Independent approve / reject decision
-- [ ] Connect recommendations to real audit and visibility findings
-- [ ] Integrate selected GEO Optimizer and Limelit adapters
+- [x] Optional GEO Optimizer site-audit adapter
+- [x] Minimal operator console
+- [ ] Integrate Limelit AI visibility measurement adapter
+- [ ] Connect audit and monitoring findings to recommendation generation
 
 ## Validation status
-Code and test cases have been added. Runtime execution of the test suite is still required before calling these milestones production-ready.
+
+Source code and focused tests have been added. The test suite has not yet been executed in a real Python environment in this session. Do not treat these milestones as production-verified until runtime tests and a deployment smoke test pass.
