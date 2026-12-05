@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEO Agent Console</title>
+<style>
+:root{color-scheme:light;--bg:#f5f6f7;--panel:#fff;--ink:#20262b;--muted:#69747d;--line:#e3e7ea;--accent:#315b49;--soft:#edf3ef;--warn:#8a5b13;--danger:#a33c38}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:#202a27;color:#fff;padding:18px 24px;display:flex;justify-content:space-between;align-items:center}
+header strong{font-size:16px;letter-spacing:.02em}header span{color:#c7d2cc;font-size:12px}
+main{max-width:1120px;margin:26px auto;padding:0 18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0}
+.panel h2{font-size:14px;margin:0 0 12px}.sub{color:var(--muted);font-size:12px;margin:-6px 0 14px}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px}
+input,textarea,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit}
+textarea{min-height:74px;resize:vertical}
+button{border:0;border-radius:7px;padding:9px 13px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+button.secondary{background:#eef1ef;color:#27342e;border:1px solid var(--line)}
+button.danger{background:#f9eeee;color:var(--danger);border:1px solid #efd8d7}
+button:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.item{padding:11px 0;border-top:1px solid var(--line)}.item:first-child{border-top:0}
+.item strong{display:block;font-size:13px}.item small{display:block;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.pill{display:inline-block;font-size:10px;padding:2px 7px;border-radius:99px;background:var(--soft);color:var(--accent);margin-left:5px}
+.pill.warn{background:#fff5e5;color:var(--warn)}.pill.bad{background:#faeeee;color:var(--danger)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f8f8;border-radius:7px;padding:10px;color:#46515a;font-size:12px}
+#notice{margin:12px 0;color:var(--muted);font-size:12px;min-height:18px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}header{padding:16px}main{margin:16px auto}}
+</style>
+</head>
+<body>
+<header><strong>GEO Agent Console</strong><span>Minimal operations interface · V0.5</span></header>
+<main>
+<section class="panel">
+<h2>Connection</h2>
+<p class="sub">Tokens are kept in page memory only and are not saved to browser storage.</p>
+<div class="row">
+<div><label for="agentToken">Agent API token</label><input id="agentToken" type="password" autocomplete="off" placeholder="GEO_AGENT_API_TOKEN"></div>
+<div><label for="reviewToken">Reviewer token</label><input id="reviewToken" type="password" autocomplete="off" placeholder="GEO_REVIEW_TOKEN"></div>
+</div>
+<div class="row">
+<div><label for="runId">Workflow run ID</label><input id="runId" type="number" min="1" placeholder="e.g. 12"></div>
+<div><label for="siteId">Site ID</label><input id="siteId" value="default"></div>
+</div>
+<div class="actions"><button id="connect">Connect & refresh</button><button class="secondary" id="start">Start GEO workflow</button></div>
+<div id="notice" role="status"></div>
+</section>
+
+<div class="grid" style="margin-top:16px">
+<section class="panel">
+<h2>Workflow & review</h2>
+<p class="sub">Agents submit work through MCP/API. Review decisions require the separate reviewer token.</p>
+<div id="workflowState" class="item"><small>No workflow loaded.</small></div>
+<label for="reviewDecision">Review decision</label>
+<select id="reviewDecision"><option>PASS</option><option>NEEDS_REVISION</option><option>BLOCKED</option><option>REJECTED</option></select>
+<label for="reviewFeedback">Reviewer feedback</label>
+<textarea id="reviewFeedback" placeholder="Explain the decision and required corrections."></textarea>
+<label for="reviewEvidence">Evidence references (one URL or reference per line)</label>
+<textarea id="reviewEvidence" placeholder="https://example.com/evidence"></textarea>
+<div class="actions"><button id="submitReview">Submit independent review</button><button class="secondary" id="loadWorkflow">Load workflow</button></div>
+<div id="feedback"></div>
+</section>
+
+<section class="panel">
+<h2>Anomaly review</h2>
+<p class="sub">Review anomalies reported by an execution agent.</p>
+<div id="anomalies"><small class="sub">Connect to load anomaly reports.</small></div>
+</section>
+
+<section class="panel">
+<h2>Recommendations</h2>
+<p class="sub">Evidence-linked suggestions awaiting approval.</p>
+<div id="recommendations"><small class="sub">Connect to load recommendations.</small></div>
+</section>
+
+<section class="panel">
+<h2>GEO learning skills</h2>
+<p class="sub">Skills currently exposed to authorized agents.</p>
+<div id="skills"><small class="sub">Connect to load GEO skills.</small></div>
+</section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const state={agent:"",reviewer:""};
+const api=(path,token=state.agent,method="GET",body=null)=>fetch(path,{method,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
+function notice(s){$("notice").textContent=s}
+function evidenceLines(id){return $(id).value.split("\n").map(x=>x.trim()).filter(Boolean)}
+async function readJson(response){const data=await response.json().catch(()=>({detail:response.statusText}));if(!response.ok)throw new Error(data.detail||response.statusText);return data}
+async function connect(){
+ state.agent=$("agentToken").value.trim();state.reviewer=$("reviewToken").value.trim();
+ if(!state.agent){notice("Enter the agent token first.");return}
+ try{
+  const access=await readJson(await api("/api/v1/access"));
+  notice("Connected to organization: "+access.organization_id);
+  const [skills,anomalies,recs]=await Promise.all([
+   api("/api/v1/skills"),api("/api/v1/anomalies"),api("/api/v1/recommendations")
+  ]);
+  renderSkills((await readJson(skills)).skills);
+  renderAnomalies((await readJson(anomalies)).anomalies);
+  renderRecommendations((await readJson(recs)).recommendations);
+  if($("runId").value)await loadWorkflow();
+ }catch(e){notice("Connection failed: "+e.message)}
+}
+function renderSkills(items){$("skills").innerHTML=items.map(x=>'<div class="item"><strong>'+esc(x.title)+'</strong><small>'+esc(x.id)+'</small></div>').join("")||"<small>No skills.</small>"}
+function renderAnomalies(items){
+ $("anomalies").innerHTML=items.map(x=>'<div class="item"><strong>'+esc(x.title)+' <span class="pill '+(x.severity==="critical"?"bad":"warn")+'">'+esc(x.severity)+'</span></strong><small>'+esc(x.category)+' · '+esc(x.status)+' · '+esc(x.description)+'</small><div class="actions">'+(x.status==="open"?'<button class="secondary" onclick="anomalyDecision('+x.id+',\'confirm\')">Confirm</button><button class="secondary" onclick="anomalyDecision('+x.id+',\'dismiss\')">Dismiss</button><button class="secondary" onclick="anomalyDecision('+x.id+',\'resolve\')">Resolve</button>':"")+'</div></div>').join("")||"<small>No anomaly reports.</small>"
+}
+function renderRecommendations(items){
+ $("recommendations").innerHTML=items.map(x=>'<div class="item"><strong>'+esc(x.title)+' <span class="pill">'+esc(x.status)+'</span></strong><small>'+esc(x.problem)+'<br>Action: '+esc(x.action)+'<br>Priority: '+esc(x.priority)+' · Risk: '+esc(x.risk)+'</small><div class="actions">'+(x.status==="pending_review"?'<button class="secondary" onclick="recommendationDecision('+x.id+',\'approve\')">Approve</button><button class="danger" onclick="recommendationDecision('+x.id+',\'reject\')">Reject</button>':"")+'</div></div>').join("")||"<small>No recommendations.</small>"
+}
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function loadWorkflow(){
+ try{
+  const data=await readJson(await api("/api/v1/workflows/"+$("runId").value));
+  $("workflowState").innerHTML='<strong>Run #'+data.id+' <span class="pill">'+esc(data.status)+'</span></strong><small>Current step: '+esc(data.current_step||"complete")+'</small><pre>'+esc(JSON.stringify(data.results,null,2))+'</pre>';
+  $("feedback").innerHTML=(data.feedback||[]).map(x=>'<div class="item"><strong>'+esc(x.decision)+' · '+esc(x.reviewer)+'</strong><small>'+esc(x.feedback)+'</small></div>').join("");
+ }catch(e){notice("Workflow load failed: "+e.message)}
+}
+async function startWorkflow(){
+ try{const data=await readJson(await api("/api/v1/workflows?site_id="+encodeURIComponent($("siteId").value),state.agent,"POST"));$("runId").value=data.id;await loadWorkflow();notice("Started workflow #"+data.id)}catch(e){notice(e.message)}
+}
+async function submitReview(){
+ if(!state.reviewer){notice("Reviewer token is required for review.");return}
+ try{
+  const body={decision:$("reviewDecision").value,feedback:$("reviewFeedback").value,evidence:evidenceLines("reviewEvidence")};
+  const r=await api("/api/v1/workflows/"+$("runId").value+"/review",state.reviewer,"POST",body);
+  const data=await readJson(r);notice("Review submitted: "+data.decision);await loadWorkflow();
+ }catch(e){notice("Review failed: "+e.message)}
+}
+async function anomalyDecision(id,decision){
+ if(!state.reviewer){notice("Reviewer token is required.");return}
+ const note=prompt("Review note (optional):")||"";
+ try{await readJson(await api("/api/v1/anomalies/"+id+"/review",state.reviewer,"POST",{decision,note}));await connect()}catch(e){notice(e.message)}
+}
+async function recommendationDecision(id,decision){
+ if(!state.reviewer){notice("Reviewer token is required.");return}
+ const note=prompt("Decision note (optional):")||"";
+ try{await readJson(await api("/api/v1/recommendations/"+id+"/decision",state.reviewer,"POST",{decision,note}));await connect()}catch(e){notice(e.message)}
+}
+$("connect").addEventListener("click",connect);
+$("start").addEventListener("click",startWorkflow);
+$("loadWorkflow").addEventListener("click",loadWorkflow);
+$("submitReview").addEventListener("click",submitReview);
+</script>
+</body>
+</html>
