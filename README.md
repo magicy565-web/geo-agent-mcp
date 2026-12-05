@@ -6,7 +6,8 @@ A lightweight, standalone backend that lets authorized AI agents learn GEO stand
 
 - **Agent access and learning:** bearer-token REST API, MCP stdio tools, versioned GEO Skills and organization/site configuration.
 - **Workflow:** persisted standard GEO runs with ordered steps and timestamped submissions.
-- **GEO site audit:** optional adapter to the open-source GEO Optimizer package. It audits the configured site only when the workflow is at the audit step and the site's allowed actions include `audit`.
+- **GEO site audit:** optional adapter to the MIT-licensed GEO Optimizer package. It audits the configured site only when the workflow is at the audit step and the site's allowed actions include `audit`.
+- **AI visibility measurement:** optional adapter to Limelit Open over Streamable HTTP MCP. It records active property, targets, KPI overview, history, cited sources and competitors on the workflow.
 - **Independent review:** a separate reviewer token protects review decisions. The execution agent cannot submit its own review through the workflow API.
 - **Feedback:** review history is returned to the agent; NEEDS_REVISION and BLOCKED runs can be resubmitted at the current step.
 - **Anomaly review:** agents can report anomalies with evidence; reviewers can confirm, dismiss or resolve them.
@@ -17,7 +18,7 @@ A lightweight, standalone backend that lets authorized AI agents learn GEO stand
 
 `learn → configure → audit → content → independent review → recommend`
 
-The agent executes GEO work and submits results. A separate reviewer identity must approve the content stage before the workflow can proceed to recommendations.
+AI visibility measurement is an optional observation after the audit step and before content work. It does not alter the workflow step order.
 
 ## Quick start
 
@@ -33,6 +34,16 @@ uvicorn geo_agent.api.app:app --reload
 Use different random values for agent and reviewer tokens. The default local database is SQLite. Set `DATABASE_URL` to a PostgreSQL DSN for deployment.
 
 Open `http://127.0.0.1:8000/` for the minimal console.
+
+## Optional integrations
+
+### GEO Optimizer
+Install with `pip install -e ".[geo-audit]"`. The `geo_run_site_audit` MCP tool runs the technical audit against the configured site and submits the audit workflow step. Direct agent-submitted audit results are disabled.
+
+### Limelit Open
+Configure `LIMELIT_MCP_URL` (the remote `/mcp` endpoint) and `LIMELIT_MCP_TOKEN` in the environment. The `geo_measure_visibility` MCP tool calls Limelit's read-only measurement tools and stores the observation in the workflow. It does not trigger a paid evaluation run.
+
+API and scraped consumer-surface targets are kept distinct. A model API response with web search is not presented as the answer shown in the ChatGPT consumer product. Limelit is an optional separate deployment; GEO Agent MCP does not copy its database or source code.
 
 ## MCP
 
@@ -54,6 +65,7 @@ Agent token required:
 - `GET /api/v1/workflows/{run_id}`
 - `POST /api/v1/workflows/{run_id}/steps/{step_id}`
 - `POST /api/v1/site-audits`
+- `POST /api/v1/visibility-snapshots`
 - `GET /api/v1/workflows/{run_id}/feedback`
 - `POST /api/v1/anomalies`, `GET /api/v1/anomalies`
 - `POST /api/v1/recommendations`, `GET /api/v1/recommendations`
@@ -72,7 +84,7 @@ All protected endpoints use `Authorization: Bearer <token>`, with `GEO_AGENT_API
 - Workflow submissions are agent-driven; there is no autonomous scheduler or LLM runtime in this backend.
 - Review decisions are separated by credential, but reviewer identities and fine-grained roles are not yet managed individually.
 - Recommendations require evidence references but the backend does not independently verify the truth of external evidence.
-- The GEO Optimizer adapter runs technical audits; it does not guarantee ChatGPT inclusion, ranking or citations.
+- GEO scores and AI visibility measurements cannot guarantee ChatGPT inclusion, ranking or citations.
 - No website publishing is performed.
 
 ## Development
