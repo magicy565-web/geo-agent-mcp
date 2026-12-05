@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -31,6 +33,14 @@ from geo_agent.core.recommendation_service import (
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="GEO Agent MCP", version="0.5.0")
+WEB_INDEX = Path(__file__).resolve().parents[3] / "web" / "index.html"
+
+
+@app.get("/", include_in_schema=False)
+def console():
+    if not WEB_INDEX.is_file():
+        raise HTTPException(status_code=404, detail="Web console is not packaged")
+    return FileResponse(WEB_INDEX)
 
 
 def db_session():
