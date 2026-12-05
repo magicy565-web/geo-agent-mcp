@@ -1,0 +1,22 @@
+version: 1
+id: standard-geo
+name: Standard GEO workflow
+description: Initial workflow definition; execution engine is introduced in V0.2.
+steps:
+  - id: learn
+    skill: geo-fundamentals
+    output: learning_acknowledgement
+  - id: configure
+    skill: geo-configuration
+    output: validated_site_config
+  - id: audit
+    skill: geo-audit
+    output: audit_findings
+  - id: content
+    skill: geo-content
+    output: content_opportunities
+  - id: review
+    skill: geo-review
+    output: review_decision
+  - id: recommend
+    output: evidence_based_recommendations
