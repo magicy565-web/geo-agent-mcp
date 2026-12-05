@@ -14,6 +14,7 @@ steps:
   - id: audit
     skill: geo-audit
     actor: agent
+    tool: geo_run_site_audit
     output: audit_findings
   - id: content
     skill: geo-content
@@ -28,3 +29,11 @@ steps:
     skill: geo-optimization
     actor: agent
     output: evidence_linked_recommendations
+
+optional_observations:
+  - id: ai_visibility
+    skill: geo-visibility
+    tool: geo_measure_visibility
+    timing: after_audit_before_content
+    required: false
+    note: Keep API and scraped consumer-surface observations separate.
