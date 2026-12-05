@@ -6,6 +6,7 @@ A lightweight, standalone backend that lets authorized AI agents learn GEO stand
 
 - **Agent access and learning:** bearer-token REST API, MCP stdio tools, versioned GEO Skills and organization/site configuration.
 - **Workflow:** persisted standard GEO runs with ordered steps and timestamped submissions.
+- **GEO site audit:** optional adapter to the open-source GEO Optimizer package. It audits the configured site only when the workflow is at the audit step and the site's allowed actions include `audit`.
 - **Independent review:** a separate reviewer token protects review decisions. The execution agent cannot submit its own review through the workflow API.
 - **Feedback:** review history is returned to the agent; NEEDS_REVISION and BLOCKED runs can be resubmitted at the current step.
 - **Anomaly review:** agents can report anomalies with evidence; reviewers can confirm, dismiss or resolve them.
@@ -23,7 +24,7 @@ The agent executes GEO work and submits results. A separate reviewer identity mu
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,geo-audit]"
 export GEO_AGENT_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export GEO_REVIEW_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 uvicorn geo_agent.api.app:app --reload
@@ -52,6 +53,7 @@ Agent token required:
 - `POST /api/v1/workflows`
 - `GET /api/v1/workflows/{run_id}`
 - `POST /api/v1/workflows/{run_id}/steps/{step_id}`
+- `POST /api/v1/site-audits`
 - `GET /api/v1/workflows/{run_id}/feedback`
 - `POST /api/v1/anomalies`, `GET /api/v1/anomalies`
 - `POST /api/v1/recommendations`, `GET /api/v1/recommendations`
@@ -61,7 +63,7 @@ Reviewer token required:
 - `POST /api/v1/anomalies/{anomaly_id}/review`
 - `POST /api/v1/recommendations/{recommendation_id}/decision`
 
-All protected endpoints use `Authorization: Bearer <token>`, with `GEO_AGENT_API_TOKEN` for agents and `GEO_REVIEW_TOKEN` for reviewers.
+All protected endpoints use `Authorization: Bearer <token>`, with `GEO_AGENT_API_TOKEN` for agents and `GEO_REVIEW_TOKEN` for reviewers. The reviewer token must be different from the agent token.
 
 ## Scope and limitations
 
@@ -70,8 +72,8 @@ All protected endpoints use `Authorization: Bearer <token>`, with `GEO_AGENT_API
 - Workflow submissions are agent-driven; there is no autonomous scheduler or LLM runtime in this backend.
 - Review decisions are separated by credential, but reviewer identities and fine-grained roles are not yet managed individually.
 - Recommendations require evidence references but the backend does not independently verify the truth of external evidence.
+- The GEO Optimizer adapter runs technical audits; it does not guarantee ChatGPT inclusion, ranking or citations.
 - No website publishing is performed.
-- GEO improvements cannot guarantee ChatGPT inclusion, ranking or citations.
 
 ## Development
 
@@ -80,4 +82,4 @@ pytest
 ruff check .
 ```
 
-See [docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
+See [docs/architecture.md](docs/architecture.md), [docs/roadmap.md](docs/roadmap.md) and [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
