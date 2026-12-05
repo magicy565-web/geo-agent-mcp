@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -37,7 +38,19 @@ from geo_agent.core.recommendation_service import (
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="GEO Agent MCP", version="0.5.0")
-WEB_INDEX = Path(__file__).resolve().parents[3] / "web" / "index.html"
+
+
+def _web_index() -> Path:
+    configured = os.getenv("GEO_WEB_DIR")
+    if configured:
+        return Path(configured).expanduser().resolve() / "index.html"
+    working_directory = Path.cwd() / "web"
+    if working_directory.is_dir():
+        return working_directory.resolve() / "index.html"
+    return (Path(__file__).resolve().parents[3] / "web" / "index.html").resolve()
+
+
+WEB_INDEX = _web_index()
 
 
 @app.get("/", include_in_schema=False)
