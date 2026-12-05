@@ -1,23 +1,52 @@
 # Architecture
 
-## V0.1
+## Product boundary
 
-A small Python application with two interfaces:
+GEO Agent MCP is a small, standalone GEO work backend. It is not a website builder, a general-purpose autonomous agent platform, or a multi-tenant SaaS control plane.
 
-- FastAPI REST API for integration with external agents and services.
-- MCP stdio server for tool-oriented agent access.
+## Runtime
 
-Both interfaces call the same application services. GEO skills are versioned Markdown files. Organization/site configuration is validated with Pydantic and persisted through SQLAlchemy. SQLite is the local default; PostgreSQL is supported through DATABASE_URL.
+- FastAPI provides the REST API and minimal operator console.
+- MCP stdio exposes learning, configuration, workflow, feedback, anomaly and recommendation tools to a trusted local agent host.
+- SQLAlchemy persists configuration, workflow runs, reviews, anomalies and recommendations.
+- SQLite is the local default; PostgreSQL is supported through DATABASE_URL.
+- GEO capabilities such as technical auditing and AI visibility measurement are adapters, not duplicated implementations.
 
-## Deliberate limits
+## Workflow
 
-- One configured organization context per deployment in V0.1.
-- A single bearer token is used for initial agent access.
-- No autonomous website publishing.
-- No background workflow engine yet.
-- Review is a skill and workflow stage in V0.1; the independent review service is V0.3.
-- The current config table is organization/site scoped and ready for a later tenant identity migration, but authentication is not yet multi-tenant.
+The standard workflow is:
 
-## Extension boundary
+`learn → configure → audit → content → independent review → recommend`
 
-Technical audit and AI visibility measurement are adapters. The project should integrate selected capabilities from GEO Optimizer and Limelit rather than copying entire applications.
+The execution agent submits ordered step results. The content stage moves the workflow to a review gate. The review endpoint requires a separate GEO_REVIEW_TOKEN, distinct from GEO_AGENT_API_TOKEN.
+
+- PASS advances to recommendations.
+- NEEDS_REVISION returns the workflow to the content step and preserves reviewer feedback.
+- BLOCKED pauses at the current work step; a new submission resumes it.
+- REJECTED closes the workflow.
+
+The backend stores step submission history and reviewer decisions. It does not run an LLM autonomously or schedule work in the background.
+
+## Security boundary
+
+- REST agent endpoints require GEO_AGENT_API_TOKEN.
+- Reviewer actions require GEO_REVIEW_TOKEN.
+- MCP stdio is for a trusted local host process; do not expose it to untrusted users.
+- The deployment currently uses one organization context per instance.
+- API tokens are supplied through environment variables and must not be committed.
+- Website publishing is outside the current scope.
+
+## Operator console
+
+The minimal single-page console is served at /. Tokens remain in page memory and are not written to localStorage or sessionStorage. The console uses the same REST authorization checks as other clients.
+
+## Persistence
+
+Tables:
+- organization_configs: versioned site configuration.
+- workflow_runs: workflow state and submitted step history.
+- workflow_reviews: independent review decisions and feedback.
+- anomaly_reports: anomaly evidence and review status.
+- recommendations: evidence-linked suggested actions and approval status.
+
+For an existing SQLite database, SQLAlchemy create_all creates newly introduced tables. Changes to existing columns in future releases require explicit migrations.
