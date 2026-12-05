@@ -14,7 +14,8 @@ class SiteConfig(BaseModel):
     target_languages: list[str] = Field(default_factory=lambda: ["en"], max_length=20)
     products: list[str] = Field(default_factory=list, max_length=100)
     buyer_profiles: list[str] = Field(default_factory=list, max_length=50)
-    allowed_actions: list[str] = Field(default_factory=lambda: ["read", "audit"], max_length=20)
+    # Auditing is opt-in; reading public site configuration is the safe default.
+    allowed_actions: list[Literal["read", "audit"]] = Field(default_factory=lambda: ["read"], max_length=20)
     notes: str = Field(default="", max_length=5000)
 
 
