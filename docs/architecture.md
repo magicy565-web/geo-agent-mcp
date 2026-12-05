@@ -7,11 +7,11 @@ GEO Agent MCP is a small, standalone GEO work backend. It is not a website build
 ## Runtime
 
 - FastAPI provides the REST API and minimal operator console.
-- MCP stdio exposes learning, configuration, workflow, feedback, anomaly and recommendation tools to a trusted local agent host.
+- MCP stdio exposes learning, configuration, workflow, feedback, anomaly, recommendation, audit and visibility tools to a trusted local agent host.
 - SQLAlchemy persists configuration, workflow runs, reviews, anomalies and recommendations.
 - SQLite is the local default; PostgreSQL is supported through DATABASE_URL.
 - GEO technical auditing is integrated through an optional adapter to the MIT-licensed GEO Optimizer package.
-- AI visibility measurement can be connected through a separate adapter in a later iteration.
+- AI visibility measurement is integrated through an optional remote MCP adapter to Limelit Open.
 
 ## Workflow
 
@@ -19,7 +19,7 @@ The standard workflow is:
 
 `learn → configure → audit → content → independent review → recommend`
 
-The execution agent submits ordered step results. The audit step can call the GEO Optimizer adapter for the configured site. The content stage moves the workflow to a review gate. The review endpoint requires a separate GEO_REVIEW_TOKEN, distinct from GEO_AGENT_API_TOKEN.
+The execution agent submits ordered step results. The audit step can call the GEO Optimizer adapter for the configured site; direct agent-submitted audit results are rejected. The optional Limelit visibility observation can run after audit and is stored alongside workflow results without changing the step order. The content stage moves the workflow to a review gate.
 
 - PASS advances to recommendations.
 - NEEDS_REVISION returns the workflow to the content step and preserves reviewer feedback.
@@ -27,6 +27,14 @@ The execution agent submits ordered step results. The audit step can call the GE
 - REJECTED closes the workflow.
 
 The backend stores step submission history and reviewer decisions. It does not run an LLM autonomously or schedule work in the background.
+
+## Measurement integrity
+
+- Limelit target access modes are retained as returned.
+- API model-with-search measurements and scraped consumer-surface measurements must not be averaged together.
+- Every reported percentage should include its answer sample count and time window.
+- An empty/unconfigured Limelit instance is reported as a setup state, not as zero visibility.
+- GEO audit scores and visibility snapshots are diagnostic observations, not guaranteed ranking probabilities.
 
 ## Security boundary
 
@@ -36,6 +44,7 @@ The backend stores step submission history and reviewer decisions. It does not r
 - The deployment currently uses one organization context per instance.
 - API tokens are supplied through environment variables and must not be committed.
 - Site audit is allowed only when the site configuration explicitly includes the `audit` action.
+- Limelit credentials are read from environment variables and are not returned to agents.
 - Website publishing is outside the current scope.
 
 ## Operator console
@@ -46,7 +55,7 @@ The minimal single-page console is served at /. Tokens remain in page memory and
 
 Tables:
 - organization_configs: versioned site configuration.
-- workflow_runs: workflow state and submitted step history.
+- workflow_runs: workflow state, submitted step history and optional observations.
 - workflow_reviews: independent review decisions and feedback.
 - anomaly_reports: anomaly evidence and review status.
 - recommendations: evidence-linked suggested actions and approval status.
