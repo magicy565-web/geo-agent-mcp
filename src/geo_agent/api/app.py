@@ -155,7 +155,10 @@ def workflow_feedback(run_id: int, db: Session = Depends(db_session)):
 
 @app.post("/api/v1/anomalies", dependencies=[Depends(require_agent)])
 def create_anomaly(body: AnomalySubmission, db: Session = Depends(db_session)):
-    row = report_anomaly(db, settings()["organization_id"], body.model_dump())
+    try:
+        row = report_anomaly(db, settings()["organization_id"], body.model_dump())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return anomaly_dict(row)
 
 
@@ -187,7 +190,14 @@ def anomaly_review(
 def recommendation_create(
     body: RecommendationSubmission, db: Session = Depends(db_session)
 ):
-    row = create_recommendation(db, settings()["organization_id"], body.model_dump())
+    try:
+        row = create_recommendation(
+            db, settings()["organization_id"], body.model_dump()
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return recommendation_dict(row)
 
 
