@@ -6,7 +6,7 @@
 - [x] Versioned GEO skill documents
 - [x] Validated organization/site configuration
 - [x] SQLite/PostgreSQL database support
-- [ ] Full runtime test in a Python environment
+- [x] Full runtime test in a clean Python environment
 
 ## V0.2 — Standard workflow
 - [x] Persist workflow runs and ordered step states
@@ -14,7 +14,7 @@
 - [x] Preserve step submission history and timestamps
 - [x] Route content work to an independent review gate
 - [x] Require GEO Optimizer adapter for the audit step
-- [ ] Cancellation and retry controls
+- [x] Cancellation and retry controls in the console, REST API and MCP
 
 ## V0.3 — Independent review and feedback
 - [x] Separate reviewer token from agent token
@@ -38,4 +38,8 @@
 
 ## Validation status
 
-A local mirror of the current core source and seven focused test files ran 25 tests successfully; Python compileall also passed for the mirrored modules and tests. This is a focused validation run, not a clean install or full test run from a Git clone. The repository currently has no GitHub Actions workflow files or status checks. Full repository pytest/ruff, MCP stdio/HTTP transport, Docker build, and live GEO Optimizer/Limelit integration smoke tests remain pending.
+The GitHub Actions test workflow installs the package on Python 3.11 and 3.12, checks dependencies and lint, and runs the full test suite outside the checkout. The suite exercises REST endpoints, MCP tools over stdio, and the Limelit adapter against a local MCP HTTP test server.
+
+Local verification on Windows with Python 3.12.14 passed all 47 tests against the installed wheel. Ruff and `pip check` also passed. The console controls were exercised in Edge against a local SQLite database. A separate PostgreSQL 16.2 check verified that a concurrent cancellation rolls back a pending review and that a retry restores the review state and feedback.
+
+Deployment checks still pending include building the Docker image, auditing an authorized site with GEO Optimizer, and measuring a configured property on a live Limelit deployment.

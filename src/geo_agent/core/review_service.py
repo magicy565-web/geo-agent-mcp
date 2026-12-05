@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from geo_agent.core.models import WorkflowReview
-from geo_agent.core.workflow_service import REVIEW_STEP, get_workflow
+from geo_agent.core.workflow_service import REVIEW_STEP, commit_workflow_change, get_workflow
 
 DECISIONS = {"PASS", "NEEDS_REVISION", "BLOCKED", "REJECTED"}
 
@@ -65,7 +64,7 @@ def review_workflow(
         run.current_step = ""
         run.status = "rejected"
 
-    db.commit()
+    commit_workflow_change(db)
     db.refresh(record)
     return record, run.status
 

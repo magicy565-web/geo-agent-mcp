@@ -1,18 +1,32 @@
 from __future__ import annotations
 
 import json
-import os
+from collections.abc import Callable
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from geo_agent.api.auth import require_agent, require_reviewer
-from geo_agent.core.config import settings
-from geo_agent.core.database import Base, SessionLocal, engine
+from geo_agent.core.anomaly_service import (
+    anomaly_dict,
+    list_anomalies,
+    report_anomaly,
+    review_anomaly,
+)
+from geo_agent.core.audit_service import run_configured_site_audit
+from geo_agent.core.config import resource_dir, settings
 from geo_agent.core.config_service import get_config, save_config, validate_config
+from geo_agent.core.database import Base, SessionLocal, engine
+from geo_agent.core.models import WorkflowRun
+from geo_agent.core.recommendation_service import (
+    create_recommendation,
+    decide_recommendation,
+    list_recommendations,
+    recommendation_dict,
+)
+from geo_agent.core.review_service import get_feedback, review_workflow
 from geo_agent.core.schemas import (
     AnomalyReview,
     AnomalySubmission,
@@ -24,33 +38,20 @@ from geo_agent.core.schemas import (
     VisibilitySnapshotRequest,
 )
 from geo_agent.core.skills import get_skill, list_skills
-from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
-from geo_agent.core.review_service import get_feedback, review_workflow
-from geo_agent.core.audit_service import run_configured_site_audit
 from geo_agent.core.visibility_service import measure_visibility_for_workflow
-from geo_agent.core.anomaly_service import (
-    anomaly_dict, list_anomalies, report_anomaly, review_anomaly,
-)
-from geo_agent.core.recommendation_service import (
-    create_recommendation, decide_recommendation, list_recommendations,
-    recommendation_dict,
+from geo_agent.core.workflow_service import (
+    cancel_workflow,
+    get_workflow,
+    retry_workflow,
+    start_workflow,
+    submit_step,
 )
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="GEO Agent MCP", version="0.5.0")
 
 
-def _web_index() -> Path:
-    configured = os.getenv("GEO_WEB_DIR")
-    if configured:
-        return Path(configured).expanduser().resolve() / "index.html"
-    working_directory = Path.cwd() / "web"
-    if working_directory.is_dir():
-        return working_directory.resolve() / "index.html"
-    return (Path(__file__).resolve().parents[3] / "web" / "index.html").resolve()
-
-
-WEB_INDEX = _web_index()
+WEB_INDEX = resource_dir("GEO_WEB_DIR", "web") / "index.html"
 
 
 @app.get("/", include_in_schema=False)
@@ -140,6 +141,30 @@ def workflow_status(run_id: int, db: Session = Depends(db_session)):
         "results": json.loads(run.results_json or "{}"),
         "feedback": get_feedback(db, settings()["organization_id"], run_id),
     }
+
+
+def _apply_workflow_control(
+    control: Callable[[Session, str, int], WorkflowRun], db: Session, run_id: int
+):
+    try:
+        run = control(db, settings()["organization_id"], run_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"id": run.id, "status": run.status, "current_step": run.current_step}
+
+
+@app.post("/api/v1/workflows/{run_id}/cancel", dependencies=[Depends(require_agent)])
+def workflow_cancel(run_id: int, db: Session = Depends(db_session)):
+    """Cancel this workflow and retain its current step and submissions."""
+    return _apply_workflow_control(cancel_workflow, db, run_id)
+
+
+@app.post("/api/v1/workflows/{run_id}/retry", dependencies=[Depends(require_agent)])
+def workflow_retry(run_id: int, db: Session = Depends(db_session)):
+    """Resume a cancelled workflow at its previous status and step."""
+    return _apply_workflow_control(retry_workflow, db, run_id)
 
 
 @app.post("/api/v1/workflows/{run_id}/steps/{step_id}",

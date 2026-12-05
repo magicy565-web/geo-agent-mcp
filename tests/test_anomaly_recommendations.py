@@ -2,13 +2,15 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from geo_agent.core.anomaly_service import list_anomalies, report_anomaly, review_anomaly
 from geo_agent.core.database import Base
-from geo_agent.core.anomaly_service import report_anomaly, list_anomalies, review_anomaly
 from geo_agent.core.recommendation_service import (
-    create_recommendation, list_recommendations, decide_recommendation,
+    create_recommendation,
+    decide_recommendation,
+    list_recommendations,
 )
-from geo_agent.core.workflow_service import start_workflow, submit_step
 from geo_agent.core.review_service import review_workflow
+from geo_agent.core.workflow_service import start_workflow, submit_step
 
 
 def make_session():

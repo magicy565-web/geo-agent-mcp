@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta
+from typing import ClassVar
 
 from sqlalchemy import DateTime, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
@@ -9,7 +10,17 @@ from geo_agent.core.database import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
+
+
+def _next_workflow_timestamp(previous: datetime | None) -> datetime:
+    now = utcnow()
+    if previous is None:
+        return now
+    # SQLite returns naive UTC timestamps. Keep the version increasing on coarse clocks.
+    if previous.tzinfo is None:
+        previous = previous.replace(tzinfo=UTC)
+    return max(now, previous + timedelta(microseconds=1))
 
 
 class OrganizationConfig(Base):
@@ -39,6 +50,10 @@ class WorkflowRun(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
+    __mapper_args__: ClassVar = {
+        "version_id_col": updated_at,
+        "version_id_generator": _next_workflow_timestamp,
+    }
 
 
 class WorkflowReview(Base):

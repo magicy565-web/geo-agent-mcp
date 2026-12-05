@@ -1,20 +1,8 @@
 from __future__ import annotations
 
-import os
-from pathlib import Path
+from geo_agent.core.config import resource_dir
 
-
-def _resource_dir(env_name: str, directory_name: str) -> Path:
-    configured = os.getenv(env_name)
-    if configured:
-        return Path(configured).expanduser().resolve()
-    working_directory = Path.cwd() / directory_name
-    if working_directory.is_dir():
-        return working_directory.resolve()
-    return (Path(__file__).resolve().parents[3] / directory_name).resolve()
-
-
-SKILLS_DIR = _resource_dir("GEO_SKILLS_DIR", "skills")
+SKILLS_DIR = resource_dir("GEO_SKILLS_DIR", "skills")
 
 
 def list_skills() -> list[dict[str, str]]:

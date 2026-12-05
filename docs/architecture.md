@@ -26,6 +26,10 @@ The execution agent submits ordered step results. The audit step can call the GE
 - BLOCKED pauses at the current work step; a new submission resumes it.
 - REJECTED closes the workflow.
 
+An agent can cancel a running, blocked or revision-requested workflow. Cancellation keeps the current step and records the previous status in `results.workflow_controls`. Repeating a cancellation returns the cancelled run. A retry restores that step and status, including any outstanding review. Each transition records its UTC timestamp.
+
+Workflow writes use the existing `updated_at` value for optimistic concurrency control. An audit or visibility request already in flight can finish at its provider, but its result is discarded if the workflow changed in the meantime.
+
 The backend stores step submission history and reviewer decisions. It does not run an LLM autonomously or schedule work in the background.
 
 ## Measurement integrity

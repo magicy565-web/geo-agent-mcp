@@ -12,6 +12,12 @@ def test_health_is_public():
     assert response.json()["status"] == "ok"
 
 
+def test_console_is_available():
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    assert "<title>GEO Agent Console</title>" in response.text
+
+
 def test_api_requires_token(monkeypatch):
     monkeypatch.setitem(settings(), "api_token", "test-secret")
     client = TestClient(app)

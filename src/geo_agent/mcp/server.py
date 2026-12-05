@@ -2,18 +2,26 @@ from __future__ import annotations
 
 from mcp.server.fastmcp import FastMCP
 
-from geo_agent.core.config import settings
+from geo_agent.core.anomaly_service import anomaly_dict, list_anomalies, report_anomaly
 from geo_agent.core.audit_service import run_configured_site_audit
-from geo_agent.core.visibility_service import measure_visibility_for_workflow
-from geo_agent.core.database import Base, SessionLocal, engine
+from geo_agent.core.config import settings
 from geo_agent.core.config_service import get_config, save_config, validate_config
+from geo_agent.core.database import Base, SessionLocal, engine
+from geo_agent.core.recommendation_service import (
+    create_recommendation,
+    list_recommendations,
+    recommendation_dict,
+)
+from geo_agent.core.review_service import get_feedback
 from geo_agent.core.schemas import AnomalySubmission, RecommendationSubmission, SiteConfig
 from geo_agent.core.skills import get_skill, list_skills
-from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
-from geo_agent.core.review_service import get_feedback
-from geo_agent.core.anomaly_service import anomaly_dict, list_anomalies, report_anomaly
-from geo_agent.core.recommendation_service import (
-    create_recommendation, list_recommendations, recommendation_dict,
+from geo_agent.core.visibility_service import measure_visibility_for_workflow
+from geo_agent.core.workflow_service import (
+    cancel_workflow,
+    get_workflow,
+    retry_workflow,
+    start_workflow,
+    submit_step,
 )
 
 Base.metadata.create_all(bind=engine)
@@ -96,6 +104,22 @@ def geo_submit_workflow_step(run_id: int, step_id: str, result: dict) -> dict:
     """Submit the current workflow step; the review step is reserved for reviewers."""
     with SessionLocal() as db:
         run = submit_step(db, settings()["organization_id"], run_id, step_id, result)
+        return {"id": run.id, "status": run.status, "current_step": run.current_step}
+
+
+@mcp.tool()
+def geo_cancel_workflow(run_id: int) -> dict:
+    """Cancel a workflow and retain its current step and submissions."""
+    with SessionLocal() as db:
+        run = cancel_workflow(db, settings()["organization_id"], run_id)
+        return {"id": run.id, "status": run.status, "current_step": run.current_step}
+
+
+@mcp.tool()
+def geo_retry_workflow(run_id: int) -> dict:
+    """Resume a cancelled workflow at its previous status and step."""
+    with SessionLocal() as db:
+        run = retry_workflow(db, settings()["organization_id"], run_id)
         return {"id": run.id, "status": run.status, "current_step": run.current_step}
 
 
