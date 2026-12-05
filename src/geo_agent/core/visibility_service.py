@@ -76,3 +76,43 @@ async def fetch_visibility_snapshot(days: int = 30) -> dict:
 
                 snapshot["data_state"] = setup.get("data_state", "measured") if isinstance(setup, dict) else "measured"
                 return snapshot
+
+
+async def measure_visibility_for_workflow(
+    db, organization_id: str, site_id: str, workflow_run_id: int, days: int = 30
+) -> dict:
+    from urllib.parse import urlparse
+
+    from geo_agent.core.config_service import get_config
+    from geo_agent.core.workflow_service import get_workflow, record_observation
+
+    config, _version = get_config(db, organization_id, site_id)
+    if config is None:
+        raise LookupError("GEO configuration is missing for this site")
+    run = get_workflow(db, organization_id, workflow_run_id)
+    if run is None or run.site_id != site_id:
+        raise LookupError("Workflow run was not found for this organization and site")
+    if run.status != "running" or run.current_step not in {"content", "review", "recommend"}:
+        raise ValueError("Visibility measurement is only available after the audit step")
+
+    snapshot = await fetch_visibility_snapshot(days)
+    active = snapshot.get("active_property") or {}
+    limelit_domain = active.get("domain") or active.get("website")
+    setup = active.get("setup") or {}
+    expected_host = urlparse(str(config.site_url)).hostname or ""
+    if limelit_domain:
+        candidate = str(limelit_domain)
+        parsed = urlparse(candidate if "://" in candidate else f"//{candidate}")
+        actual_host = (parsed.hostname or "").lower().removeprefix("www.")
+        if actual_host and actual_host != expected_host.lower().removeprefix("www."):
+            raise ValueError(
+                f"Limelit is configured for '{actual_host}', but this workflow site is "
+                f"'{expected_host}'. Refusing to attach measurements to the wrong site."
+            )
+    elif setup.get("has_answers") is True:
+        raise ValueError("Limelit returned answer data without an identifiable property domain")
+
+    record_observation(
+        db, organization_id, workflow_run_id, site_id, "ai_visibility", snapshot
+    )
+    return snapshot
