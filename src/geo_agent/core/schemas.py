@@ -52,7 +52,7 @@ class AnomalyReview(BaseModel):
 
 class RecommendationSubmission(BaseModel):
     site_id: str = Field(default="default", min_length=1, max_length=255)
-    workflow_run_id: int | None = None
+    workflow_run_id: int = Field(gt=0)
     title: str = Field(min_length=1, max_length=240)
     problem: str = Field(min_length=1, max_length=5000)
     action: str = Field(min_length=1, max_length=5000)
