@@ -40,7 +40,8 @@ def get_workflow(db: Session, organization_id: str, run_id: int) -> WorkflowRun 
 
 
 def submit_step(
-    db: Session, organization_id: str, run_id: int, step_id: str, result: dict
+    db: Session, organization_id: str, run_id: int, step_id: str, result: dict,
+    *, trusted_audit_result: bool = False,
 ) -> WorkflowRun:
     run = get_workflow(db, organization_id, run_id)
     if run is None:
@@ -51,6 +52,8 @@ def submit_step(
         raise ValueError(f"Expected step '{run.current_step}', received '{step_id}'")
     if step_id not in STEPS:
         raise ValueError("Unknown workflow step; review is performed through the reviewer endpoint")
+    if step_id == "audit" and not trusted_audit_result:
+        raise ValueError("Submit audit results through geo_run_site_audit; direct audit submissions are disabled")
 
     results = json.loads(run.results_json or "{}")
     entry = results.setdefault(step_id, {"submissions": []})
