@@ -6,13 +6,16 @@
 - [x] Versioned GEO skill documents
 - [x] Validated organization/site configuration
 - [x] SQLite/PostgreSQL database support
-- [x] API and configuration tests added
+- [x] API, configuration and skill tests added
 - [ ] Run test suite in a real Python environment
 
-## V0.2 — Workflow
-- [ ] Persist workflow runs and step states
-- [ ] Start, inspect and resume a standard GEO workflow
-- [ ] Store execution outputs and evidence references
+## V0.2 — Workflow (initial implementation)
+- [x] Persist workflow runs and ordered step states
+- [x] Start, inspect and submit a standard GEO workflow through REST
+- [x] Start, inspect and submit a standard GEO workflow through MCP
+- [x] Store step outputs with timestamps
+- [ ] Add workflow cancellation, retry and resume controls
+- [ ] Connect audit/content steps to real GEO adapters
 
 ## V0.3 — Review and feedback
 - [ ] Independent review submissions
