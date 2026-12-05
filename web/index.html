@@ -52,6 +52,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f8f8;border-radius
 <h2>Workflow & review</h2>
 <p class="sub">Agents submit work through MCP/API. Review decisions require the separate reviewer token.</p>
 <div id="workflowState" class="item"><small>No workflow loaded.</small></div>
+<div>
+<button class="danger" id="cancelWorkflow" hidden>Cancel workflow</button>
+<button class="secondary" id="retryWorkflow" hidden>Retry workflow</button>
+</div>
 <label for="reviewDecision">Review decision</label>
 <select id="reviewDecision"><option>PASS</option><option>NEEDS_REVISION</option><option>BLOCKED</option><option>REJECTED</option></select>
 <label for="reviewFeedback">Reviewer feedback</label>
@@ -84,11 +88,15 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f8f8;border-radius
 <script>
 const $=id=>document.getElementById(id);
 const state={agent:"",reviewer:""};
+let loadedWorkflow=null;
+let workflowRequest=0;
+const pendingControls=new Map();
 const api=(path,token=state.agent,method="GET",body=null)=>fetch(path,{method,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
 function notice(s){$("notice").textContent=s}
 function evidenceLines(id){return $(id).value.split("\n").map(x=>x.trim()).filter(Boolean)}
 async function readJson(response){const data=await response.json().catch(()=>({detail:response.statusText}));if(!response.ok)throw new Error(data.detail||response.statusText);return data}
 async function connect(){
+ clearWorkflow();
  state.agent=$("agentToken").value.trim();state.reviewer=$("reviewToken").value.trim();
  if(!state.agent){notice("Enter the agent token first.");return}
  try{
@@ -111,15 +119,52 @@ function renderRecommendations(items){
  $("recommendations").innerHTML=items.map(x=>'<div class="item"><strong>'+esc(x.title)+' <span class="pill">'+esc(x.status)+'</span></strong><small>'+esc(x.problem)+'<br>Action: '+esc(x.action)+'<br>Priority: '+esc(x.priority)+' · Risk: '+esc(x.risk)+'</small><div class="actions">'+(x.status==="pending_review"?'<button class="secondary" onclick="recommendationDecision('+x.id+',\'approve\')">Approve</button><button class="danger" onclick="recommendationDecision('+x.id+',\'reject\')">Reject</button>':"")+'</div></div>').join("")||"<small>No recommendations.</small>"
 }
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function clearWorkflow(message="No workflow loaded."){
+ loadedWorkflow=null;
+ $("cancelWorkflow").hidden=true;
+ $("retryWorkflow").hidden=true;
+ $("workflowState").textContent=message;
+ $("feedback").replaceChildren();
+ return ++workflowRequest;
+}
 async function loadWorkflow(){
+ const id=Number($("runId").value);
+ if(!Number.isSafeInteger(id)||id<1){clearWorkflow();notice("Enter a valid workflow run ID.");return}
+ const request=clearWorkflow("Loading workflow…");
  try{
-  const data=await readJson(await api("/api/v1/workflows/"+$("runId").value));
+  await pendingControls.get(id);
+  if(request!==workflowRequest)return;
+  const data=await readJson(await api("/api/v1/workflows/"+id));
+  if(request!==workflowRequest||data.id!==id)return;
+  loadedWorkflow=data;
   $("workflowState").innerHTML='<strong>Run #'+data.id+' <span class="pill">'+esc(data.status)+'</span></strong><small>Current step: '+esc(data.current_step||"complete")+'</small><pre>'+esc(JSON.stringify(data.results,null,2))+'</pre>';
   $("feedback").innerHTML=(data.feedback||[]).map(x=>'<div class="item"><strong>'+esc(x.decision)+' · '+esc(x.reviewer)+'</strong><small>'+esc(x.feedback)+'</small></div>').join("");
- }catch(e){notice("Workflow load failed: "+e.message)}
+  $("cancelWorkflow").hidden=!["running","needs_revision","blocked"].includes(data.status);
+  $("retryWorkflow").hidden=data.status!=="cancelled";
+ }catch(e){if(request===workflowRequest){clearWorkflow();notice("Workflow load failed: "+e.message)}}
+}
+async function controlWorkflow(action){
+ const run=loadedWorkflow;
+ if(!state.agent||!run||run.id!==Number($("runId").value)||$(action+"Workflow").hidden)return;
+ const request=clearWorkflow("Updating workflow…");
+ const update=api("/api/v1/workflows/"+run.id+"/"+action,state.agent,"POST")
+  .then(readJson)
+  .then(
+   data=>{if(request===workflowRequest)notice("Workflow #"+data.id+" is "+data.status+".")},
+   error=>{if(request===workflowRequest)notice("Workflow update failed: "+error.message)}
+  );
+ pendingControls.set(run.id,update);
+ await update;
+ pendingControls.delete(run.id);
+ if(request===workflowRequest)await loadWorkflow();
 }
 async function startWorkflow(){
- try{const data=await readJson(await api("/api/v1/workflows?site_id="+encodeURIComponent($("siteId").value),state.agent,"POST"));$("runId").value=data.id;await loadWorkflow();notice("Started workflow #"+data.id)}catch(e){notice(e.message)}
+ const request=clearWorkflow("Starting workflow…");
+ try{
+  const data=await readJson(await api("/api/v1/workflows?site_id="+encodeURIComponent($("siteId").value),state.agent,"POST"));
+  if(request!==workflowRequest)return;
+  $("runId").value=data.id;notice("Started workflow #"+data.id);await loadWorkflow();
+ }catch(e){if(request===workflowRequest){clearWorkflow();notice(e.message)}}
 }
 async function submitReview(){
  if(!state.reviewer){notice("Reviewer token is required for review.");return}
@@ -141,7 +186,11 @@ async function recommendationDecision(id,decision){
 }
 $("connect").addEventListener("click",connect);
 $("start").addEventListener("click",startWorkflow);
+$("runId").addEventListener("input",()=>clearWorkflow());
+$("agentToken").addEventListener("input",()=>{state.agent="";clearWorkflow()});
 $("loadWorkflow").addEventListener("click",loadWorkflow);
+$("cancelWorkflow").addEventListener("click",()=>controlWorkflow("cancel"));
+$("retryWorkflow").addEventListener("click",()=>controlWorkflow("retry"));
 $("submitReview").addEventListener("click",submitReview);
 </script>
 </body>

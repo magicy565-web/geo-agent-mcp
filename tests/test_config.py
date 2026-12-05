@@ -1,5 +1,5 @@
-from geo_agent.core.schemas import SiteConfig
 from geo_agent.core.config_service import validate_config
+from geo_agent.core.schemas import SiteConfig
 
 
 def test_config_warns_when_buyer_context_missing():

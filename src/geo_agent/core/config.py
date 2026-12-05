@@ -2,6 +2,22 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from pathlib import Path
+
+
+def resource_dir(env_name: str, directory_name: str) -> Path:
+    configured = os.getenv(env_name)
+    if configured:
+        return Path(configured).expanduser().resolve()
+    working_directory = Path.cwd() / directory_name
+    if working_directory.is_dir():
+        return working_directory
+    package_root = Path(__file__).resolve().parents[1]
+    bundled = package_root / directory_name
+    if bundled.is_dir():
+        return bundled
+    # Editable installs keep the assets at the root of the checkout.
+    return package_root.parent.parent / directory_name
 
 
 @lru_cache

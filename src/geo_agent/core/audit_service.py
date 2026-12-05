@@ -24,6 +24,7 @@ def run_configured_site_audit(
         raise LookupError("Workflow run was not found for this organization and site")
     if run.status != "running" or run.current_step != "audit":
         raise ValueError("The workflow must be waiting at the audit step")
+    expected_updated_at = run.updated_at
 
     try:
         from geo_optimizer.core.audit import run_full_audit
@@ -87,6 +88,6 @@ def run_configured_site_audit(
     payload = json.loads(json.dumps(payload, ensure_ascii=False, default=str))
     submit_step(
         db, organization_id, workflow_run_id, "audit", payload,
-        trusted_audit_result=True,
+        trusted_audit_result=True, expected_updated_at=expected_updated_at,
     )
     return payload

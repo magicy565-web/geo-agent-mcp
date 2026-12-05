@@ -1,5 +1,11 @@
 import asyncio
+import json
+from functools import partial
 
+import httpx
+import pytest
+from mcp.server.fastmcp import FastMCP
+from mcp.types import CallToolResult, TextContent
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -8,8 +14,16 @@ from geo_agent.core.config import settings
 from geo_agent.core.config_service import save_config
 from geo_agent.core.database import Base
 from geo_agent.core.schemas import SiteConfig
-from geo_agent.core.visibility_service import fetch_visibility_snapshot, measure_visibility_for_workflow
-from geo_agent.core.workflow_service import start_workflow, submit_step, record_observation, get_workflow
+from geo_agent.core.visibility_service import (
+    fetch_visibility_snapshot,
+    measure_visibility_for_workflow,
+)
+from geo_agent.core.workflow_service import (
+    get_workflow,
+    record_observation,
+    start_workflow,
+    submit_step,
+)
 
 
 def make_session():
@@ -33,6 +47,55 @@ def test_visibility_adapter_requires_limelit_connection(monkeypatch):
         raise AssertionError("missing Limelit credentials should be explicit")
 
 
+@pytest.mark.parametrize(("structured", "fail_targets"), [(True, False), (False, False), (True, True)])
+def test_streamable_http_visibility_snapshot(monkeypatch, structured, fail_targets):
+    from geo_agent.core import visibility_service
+
+    server = FastMCP("offline-limelit", stateless_http=True, json_response=True)
+    targets = [{"engine": "chatgpt", "access": "scraped"}]
+
+    @server.tool()
+    def get_active_property() -> CallToolResult:
+        active = {"website_domain": "example.com", "setup": {"has_answers": False}}
+        return CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(active))],
+            structuredContent=active if structured else None,
+        )
+
+    @server.tool()
+    def list_targets() -> dict:
+        if fail_targets:
+            raise ValueError("target list unavailable")
+        return {"targets": targets}
+
+    app = server.streamable_http_app()
+
+    async def authenticated_app(scope, receive, send):
+        assert dict(scope["headers"])[b"authorization"] == b"Bearer local-test-token"
+        await app(scope, receive, send)
+
+    monkeypatch.setattr(
+        visibility_service, "AsyncClient",
+        partial(httpx.AsyncClient, transport=httpx.ASGITransport(app=authenticated_app)),
+    )
+    monkeypatch.setitem(settings(), "limelit_mcp_url", "http://127.0.0.1:8000/mcp")
+    monkeypatch.setitem(settings(), "limelit_mcp_token", "local-test-token")
+
+    async def check():
+        async with server.session_manager.run():
+            if fail_targets:
+                with pytest.raises(RuntimeError, match="list_targets.*target list unavailable"):
+                    await fetch_visibility_snapshot(7)
+            else:
+                snapshot = await fetch_visibility_snapshot(7)
+                assert snapshot["active_property"]["website_domain"] == "example.com"
+                assert snapshot["targets"] == {"targets": targets}
+                assert snapshot["data_state"] == "no_answers"
+                assert "overview" not in snapshot
+
+    asyncio.run(check())
+
+
 def test_visibility_observation_is_stored_on_workflow():
     db = make_session()
     run = start_workflow(db, "org-a", "site-a")
@@ -51,7 +114,16 @@ def test_visibility_observation_is_stored_on_workflow():
     assert '"limelit-open"' in current.results_json
 
 
-def test_visibility_measurement_rejects_wrong_limelit_property(monkeypatch):
+@pytest.mark.parametrize(
+    ("active", "error"),
+    [
+        ({"website_domain": "different-company.com", "setup": {"has_answers": True}}, "does not match"),
+        ({"website_domain": "https://", "setup": {"has_answers": True}}, "does not match"),
+        ({"setup": {"has_answers": True}}, "identifiable property domain"),
+        ({"text": "property unavailable"}, "identifiable property domain"),
+    ],
+)
+def test_visibility_measurement_rejects_unverified_limelit_property(monkeypatch, active, error):
     from geo_agent.core import visibility_service
 
     db = make_session()
@@ -72,24 +144,25 @@ def test_visibility_measurement_rejects_wrong_limelit_property(monkeypatch):
     async def fake_snapshot(days=30):
         return {
             "provider": "limelit-open",
-            "active_property": {
-                "website_domain": "different-company.com",
-                "setup": {"has_answers": True},
-            },
+            "active_property": active,
         }
 
     monkeypatch.setattr(visibility_service, "fetch_visibility_snapshot", fake_snapshot)
-    try:
+    with pytest.raises(ValueError, match=error):
         asyncio.run(measure_visibility_for_workflow(
             db, "org-a", "default", run.id, 30
         ))
-    except ValueError as exc:
-        assert "does not match" in str(exc)
-    else:
-        raise AssertionError("a different Limelit property must not be attached to this site")
+    assert '"ai_visibility"' not in get_workflow(db, "org-a", run.id).results_json
 
 
-def test_visibility_measurement_stores_matching_limelit_property(monkeypatch):
+@pytest.mark.parametrize(
+    "active",
+    [
+        {"website_domain": "example.com", "setup": {"has_answers": True}},
+        {"setup": {"has_answers": False, "data_state": "unconfigured"}},
+    ],
+)
+def test_visibility_measurement_stores_matching_or_unconfigured_property(monkeypatch, active):
     from geo_agent.core import visibility_service
 
     db = make_session()
@@ -110,10 +183,7 @@ def test_visibility_measurement_stores_matching_limelit_property(monkeypatch):
     async def fake_snapshot(days=30):
         return {
             "provider": "limelit-open",
-            "active_property": {
-                "website_domain": "example.com",
-                "setup": {"has_answers": True},
-            },
+            "active_property": active,
         }
 
     monkeypatch.setattr(visibility_service, "fetch_visibility_snapshot", fake_snapshot)

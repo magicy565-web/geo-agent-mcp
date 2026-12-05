@@ -20,6 +20,8 @@ A lightweight, standalone backend that lets authorized AI agents learn GEO stand
 
 AI visibility measurement is an optional observation after the audit step and before content work. It does not alter the workflow step order.
 
+You can cancel an active run from the console, REST API or MCP (`geo_cancel_workflow`). Retrying it (`geo_retry_workflow`) restores its previous status and step with its submissions and reviewer feedback intact. For example, a run cancelled during independent review returns to the same review gate. Completed and rejected runs are final.
+
 ## Quick start
 
 ```bash
@@ -63,6 +65,7 @@ Agent token required:
 - `GET /api/v1/config`, `PUT /api/v1/config`, `POST /api/v1/config/validate`
 - `POST /api/v1/workflows`
 - `GET /api/v1/workflows/{run_id}`
+- `POST /api/v1/workflows/{run_id}/cancel` and `POST /api/v1/workflows/{run_id}/retry` (no request body)
 - `POST /api/v1/workflows/{run_id}/steps/{step_id}`
 - `POST /api/v1/site-audits`
 - `POST /api/v1/visibility-snapshots`

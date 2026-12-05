@@ -1,20 +1,34 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
 
 from geo_agent.core.models import WorkflowRun
 
 # Review is a controlled transition, not an agent-submitted workflow step.
 STEPS = ["learn", "configure", "audit", "content", "recommend"]
 REVIEW_STEP = "review"
+ACTIVE_STATUSES = {"running", "needs_revision", "blocked"}
+
+
+class WorkflowConflict(ValueError):
+    """A concurrent transition invalidated the state used by this operation."""
+
+
+def commit_workflow_change(db: Session) -> None:
+    try:
+        db.commit()
+    except StaleDataError as exc:
+        db.rollback()
+        raise WorkflowConflict("Workflow changed during this operation. Reload the workflow.") from exc
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def start_workflow(db: Session, organization_id: str, site_id: str) -> WorkflowRun:
@@ -36,17 +50,71 @@ def get_workflow(db: Session, organization_id: str, run_id: int) -> WorkflowRun 
     return db.scalar(select(WorkflowRun).where(
         WorkflowRun.id == run_id,
         WorkflowRun.organization_id == organization_id,
-    ))
+    ).execution_options(populate_existing=True))
+
+
+def cancel_workflow(db: Session, organization_id: str, run_id: int) -> WorkflowRun:
+    run = get_workflow(db, organization_id, run_id)
+    if run is None:
+        raise LookupError("Workflow run not found")
+    if run.status == "cancelled":
+        return run
+    if run.status not in ACTIVE_STATUSES:
+        raise ValueError(f"Workflow cannot be cancelled while status is '{run.status}'")
+    results = json.loads(run.results_json or "{}")
+    results.setdefault("workflow_controls", []).append({
+        "action": "cancel", "previous_status": run.status,
+        "step": run.current_step, "timestamp": _now(),
+    })
+    run.results_json = json.dumps(results, ensure_ascii=False)
+    run.status = "cancelled"
+    try:
+        commit_workflow_change(db)
+    except WorkflowConflict:
+        current = get_workflow(db, organization_id, run_id)
+        if current is not None and current.status == "cancelled":
+            return current
+        raise
+    db.refresh(run)
+    return run
+
+
+def retry_workflow(db: Session, organization_id: str, run_id: int) -> WorkflowRun:
+    run = get_workflow(db, organization_id, run_id)
+    if run is None:
+        raise LookupError("Workflow run not found")
+    if run.status != "cancelled":
+        raise ValueError(f"Only cancelled workflows can be retried (current status '{run.status}')")
+    results = json.loads(run.results_json or "{}")
+    history = results.get("workflow_controls") or []
+    last = history[-1] if history else {}
+    if (
+        last.get("action") != "cancel"
+        or last.get("previous_status") not in ACTIVE_STATUSES
+        or last.get("step") != run.current_step
+    ):
+        raise ValueError("Workflow has no matching cancellation to retry")
+    run.status = last["previous_status"]
+    history.append({
+        "action": "retry", "previous_status": "cancelled",
+        "step": run.current_step, "timestamp": _now(),
+    })
+    run.results_json = json.dumps(results, ensure_ascii=False)
+    commit_workflow_change(db)
+    db.refresh(run)
+    return run
 
 
 def submit_step(
     db: Session, organization_id: str, run_id: int, step_id: str, result: dict,
-    *, trusted_audit_result: bool = False,
+    *, trusted_audit_result: bool = False, expected_updated_at: datetime | None = None,
 ) -> WorkflowRun:
     run = get_workflow(db, organization_id, run_id)
     if run is None:
         raise LookupError("Workflow run not found")
-    if run.status not in {"running", "needs_revision", "blocked"}:
+    if expected_updated_at is not None and run.updated_at != expected_updated_at:
+        raise WorkflowConflict("Workflow changed while the audit was running")
+    if run.status not in ACTIVE_STATUSES:
         raise ValueError(f"Workflow cannot accept submissions while status is '{run.status}'")
     if run.current_step != step_id:
         raise ValueError(f"Expected step '{run.current_step}', received '{step_id}'")
@@ -71,7 +139,7 @@ def submit_step(
     else:
         run.current_step = STEPS[STEPS.index(step_id) + 1]
 
-    db.commit()
+    commit_workflow_change(db)
     db.refresh(run)
     return run
 
@@ -79,10 +147,13 @@ def submit_step(
 def record_observation(
     db: Session, organization_id: str, run_id: int, site_id: str,
     observation_type: str, payload: dict,
+    *, expected_updated_at: datetime | None = None,
 ) -> WorkflowRun:
     run = get_workflow(db, organization_id, run_id)
     if run is None or run.site_id != site_id:
         raise LookupError("Workflow run was not found for this organization and site")
+    if expected_updated_at is not None and run.updated_at != expected_updated_at:
+        raise WorkflowConflict("Workflow changed while the observation was running")
     if run.status != "running" or run.current_step not in {"content", "review", "recommend"}:
         raise ValueError("Visibility measurement is only available after the audit step")
     if observation_type not in {"ai_visibility"}:
@@ -94,6 +165,6 @@ def record_observation(
         "observed_at": _now(),
     }
     run.results_json = json.dumps(results, ensure_ascii=False)
-    db.commit()
+    commit_workflow_change(db)
     db.refresh(run)
     return run
