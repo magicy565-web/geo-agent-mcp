@@ -20,7 +20,11 @@ def make_session():
 def run_to_review(db):
     run = start_workflow(db, "org-a", "site-a")
     for step in ("learn", "configure", "audit", "content"):
-        run = submit_step(db, "org-a", run.id, step, {"step": step, "evidence": ["test://evidence"]})
+        run = submit_step(
+            db, "org-a", run.id, step,
+            {"step": step, "evidence": ["test://evidence"]},
+            trusted_audit_result=(step == "audit"),
+        )
     assert run.current_step == "review"
     return run
 
