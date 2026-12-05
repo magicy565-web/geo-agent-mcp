@@ -19,10 +19,12 @@ from geo_agent.core.schemas import (
     RecommendationDecision,
     RecommendationSubmission,
     ReviewSubmission,
+    SiteAuditRequest,
 )
 from geo_agent.core.skills import get_skill, list_skills
 from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
 from geo_agent.core.review_service import get_feedback, review_workflow
+from geo_agent.core.audit_service import run_configured_site_audit
 from geo_agent.core.anomaly_service import (
     anomaly_dict, list_anomalies, report_anomaly, review_anomaly,
 )
@@ -66,7 +68,7 @@ def access():
         "organization_id": cfg["organization_id"],
         "capabilities": [
             "geo_learning", "site_config", "config_validation", "workflow",
-            "feedback", "anomaly_reporting", "recommendations",
+            "site_audit", "feedback", "anomaly_reporting", "recommendations",
         ],
     }
 
@@ -235,3 +237,21 @@ def recommendation_decision(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return recommendation_dict(row)
+
+
+@app.post("/api/v1/site-audits", dependencies=[Depends(require_agent)])
+def site_audit(body: SiteAuditRequest, db: Session = Depends(db_session)):
+    try:
+        return run_configured_site_audit(
+            db, settings()["organization_id"], body.site_id, body.workflow_run_id
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"GEO audit failed: {type(exc).__name__}") from exc
