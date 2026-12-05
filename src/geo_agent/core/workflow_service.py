@@ -74,3 +74,26 @@ def submit_step(
     db.commit()
     db.refresh(run)
     return run
+
+
+def record_observation(
+    db: Session, organization_id: str, run_id: int, site_id: str,
+    observation_type: str, payload: dict,
+) -> WorkflowRun:
+    run = get_workflow(db, organization_id, run_id)
+    if run is None or run.site_id != site_id:
+        raise LookupError("Workflow run was not found for this organization and site")
+    if run.status != "running" or run.current_step not in {"content", "review", "recommend"}:
+        raise ValueError("Visibility measurement is only available after the audit step")
+    if observation_type not in {"ai_visibility"}:
+        raise ValueError("Unknown observation type")
+    results = json.loads(run.results_json or "{}")
+    observations = results.setdefault("observations", {})
+    observations[observation_type] = {
+        "result": payload,
+        "observed_at": _now(),
+    }
+    run.results_json = json.dumps(results, ensure_ascii=False)
+    db.commit()
+    db.refresh(run)
+    return run
