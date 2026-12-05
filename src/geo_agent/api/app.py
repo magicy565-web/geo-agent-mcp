@@ -23,10 +23,10 @@ from geo_agent.core.schemas import (
     VisibilitySnapshotRequest,
 )
 from geo_agent.core.skills import get_skill, list_skills
-from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step, record_observation
+from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
 from geo_agent.core.review_service import get_feedback, review_workflow
 from geo_agent.core.audit_service import run_configured_site_audit
-from geo_agent.core.visibility_service import fetch_visibility_snapshot
+from geo_agent.core.visibility_service import measure_visibility_for_workflow
 from geo_agent.core.anomaly_service import (
     anomaly_dict, list_anomalies, report_anomaly, review_anomaly,
 )
@@ -264,19 +264,14 @@ def site_audit(body: SiteAuditRequest, db: Session = Depends(db_session)):
 async def visibility_snapshot(
     body: VisibilitySnapshotRequest, db: Session = Depends(db_session)
 ):
-    run = get_workflow(db, settings()["organization_id"], body.workflow_run_id)
-    if run is None or run.site_id != body.site_id:
-        raise HTTPException(status_code=404, detail="Workflow run was not found for this organization and site")
-    if run.status != "running" or run.current_step not in {"content", "review", "recommend"}:
-        raise HTTPException(status_code=409, detail="Visibility measurement is only available after the audit step")
     try:
-        snapshot = await fetch_visibility_snapshot(body.days)
-        record_observation(
-            db, settings()["organization_id"], body.workflow_run_id,
-            body.site_id, "ai_visibility", snapshot,
+        return await measure_visibility_for_workflow(
+            db, settings()["organization_id"], body.site_id,
+            body.workflow_run_id, body.days,
         )
-        return snapshot
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
