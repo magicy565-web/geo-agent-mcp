@@ -39,7 +39,10 @@ def test_recommendation_requires_evidence_and_reviewer_decision():
     db = make_session()
     run = start_workflow(db, "org-a", "site-a")
     for step in ("learn", "configure", "audit", "content"):
-        run = submit_step(db, "org-a", run.id, step, {"step": step})
+        run = submit_step(
+            db, "org-a", run.id, step, {"step": step},
+            trusted_audit_result=(step == "audit"),
+        )
     review_workflow(
         db, "org-a", run.id, "PASS", "Content reviewed.",
         ["https://example.com/review-evidence"], "reviewer",
