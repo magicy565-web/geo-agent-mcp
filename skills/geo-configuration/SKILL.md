@@ -8,5 +8,6 @@ Collect the organization's official name, public website, brand names and aliase
 - Keep site URL and organization identity explicit.
 - Add product names and aliases only when confirmed.
 - Record target markets and languages separately.
-- Keep allowed actions conservative. Website publishing is not enabled by this version.
+- Enable `audit` in allowed_actions only when the organization authorizes technical website auditing.
+- Keep publishing and destructive actions disabled unless separately authorized.
 - Validate the configuration before saving it.
