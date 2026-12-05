@@ -1,0 +1,80 @@
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from geo_agent.core.config_service import save_config
+from geo_agent.core.database import Base
+from geo_agent.core.schemas import SiteConfig
+from geo_agent.core.workflow_service import start_workflow, submit_step
+from geo_agent.core.audit_service import run_configured_site_audit
+
+
+def make_session():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine, expire_on_commit=False)()
+
+
+def test_audit_requires_explicit_site_permission():
+    db = make_session()
+    config = SiteConfig(
+        site_url="https://example.com",
+        organization_name="Example",
+        allowed_actions=["read"],
+    )
+    save_config(db, "org-a", config)
+    run = start_workflow(db, "org-a", "default")
+    for step in ("learn", "configure"):
+        run = submit_step(db, "org-a", run.id, step, {"ok": True})
+
+    try:
+        run_configured_site_audit(db, "org-a", "default", run.id)
+    except PermissionError as exc:
+        assert "does not allow" in str(exc)
+    else:
+        raise AssertionError("audit should be blocked without explicit permission")
+
+
+def test_audit_requires_workflow_to_be_at_audit_step():
+    db = make_session()
+    config = SiteConfig(
+        site_url="https://example.com",
+        organization_name="Example",
+        allowed_actions=["read", "audit"],
+    )
+    save_config(db, "org-a", config)
+    run = start_workflow(db, "org-a", "default")
+
+    try:
+        run_configured_site_audit(db, "org-a", "default", run.id)
+    except ValueError as exc:
+        assert "audit step" in str(exc)
+    else:
+        raise AssertionError("audit should only run at the audit workflow step")
+
+
+def test_missing_geo_optimizer_dependency_is_reported(monkeypatch):
+    import sys
+
+    db = make_session()
+    config = SiteConfig(
+        site_url="https://example.com",
+        organization_name="Example",
+        allowed_actions=["read", "audit"],
+    )
+    save_config(db, "org-a", config)
+    run = start_workflow(db, "org-a", "default")
+    for step in ("learn", "configure"):
+        run = submit_step(db, "org-a", run.id, step, {"ok": True})
+    monkeypatch.setitem(sys.modules, "geo_optimizer", None)
+
+    try:
+        run_configured_site_audit(db, "org-a", "default", run.id)
+    except RuntimeError as exc:
+        assert "geo-agent-mcp[geo-audit]" in str(exc)
+    else:
+        raise AssertionError("missing optional audit dependency should be explicit")
