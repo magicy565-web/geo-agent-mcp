@@ -97,7 +97,10 @@ async def measure_visibility_for_workflow(
 
     snapshot = await fetch_visibility_snapshot(days)
     active = snapshot.get("active_property") or {}
-    limelit_domain = active.get("domain") or active.get("website")
+    # Limelit Open's get_active_property contract names this field website_domain.
+    limelit_domain = (
+        active.get("website_domain") or active.get("domain") or active.get("website")
+    )
     setup = active.get("setup") or {}
     expected_host = urlparse(str(config.site_url)).hostname or ""
     if limelit_domain:
