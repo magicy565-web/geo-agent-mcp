@@ -6,11 +6,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from geo_agent.core.models import AnomalyReport
+from geo_agent.core.workflow_service import get_workflow
 
 ANOMALY_DECISIONS = {"confirm", "dismiss", "resolve"}
 
 
 def report_anomaly(db: Session, organization_id: str, payload: dict) -> AnomalyReport:
+    run_id = payload.get("workflow_run_id")
+    if run_id is not None:
+        run = get_workflow(db, organization_id, run_id)
+        if run is None or run.site_id != payload["site_id"]:
+            raise LookupError("Related workflow run was not found for this organization and site")
     row = AnomalyReport(
         organization_id=organization_id,
         site_id=payload["site_id"],
