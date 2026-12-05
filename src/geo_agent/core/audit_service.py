@@ -62,6 +62,22 @@ def run_configured_site_audit(
         "content": details.get("content", {}),
         "access_gate": details.get("access_gate", {}),
         "citability": details.get("citability", {}),
+        "score_version": details.get("score_version"),
+        "score_max": details.get("score_max", {}),
+        "audit_duration_ms": details.get("audit_duration_ms"),
+        "signals": details.get("signals", {}),
+        "ai_discovery": details.get("ai_discovery", {}),
+        "cdn_check": details.get("cdn_check", {}),
+        "bot_blocks": details.get("bot_blocks", []),
+        "brand_entity": details.get("brand_entity", {}),
+        "webmcp": details.get("webmcp", {}),
+        "trust_stack": details.get("trust_stack", {}),
+        "rag_chunk": details.get("rag_chunk", {}),
+        "platform_citation": details.get("platform_citation", {}),
+        "negative_signals": details.get("negative_signals", {}),
+        "prompt_injection": details.get("prompt_injection", {}),
+        "google_ai": details.get("google_ai", {}),
+        "extra_checks": details.get("extra_checks", {}),
     }
     payload = json.loads(json.dumps(payload, ensure_ascii=False, default=str))
     submit_step(
