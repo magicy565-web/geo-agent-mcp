@@ -53,6 +53,20 @@ def get_workflow(db: Session, organization_id: str, run_id: int) -> WorkflowRun 
     ).execution_options(populate_existing=True))
 
 
+def workflow_results(run: WorkflowRun) -> dict:
+    results = json.loads(run.results_json or "{}")
+    if not isinstance(results, dict):
+        # Invalid persisted JSON is a state error even when the caller passed a valid run.
+        raise ValueError("Stored workflow results must be a JSON object")  # noqa: TRY004
+    observations = results.get("observations")
+    if isinstance(observations, dict) and "observation_history" not in results:
+        # Older runs kept only the most recent observation. Its stable index is zero.
+        results["observation_history"] = {
+            kind: [entry] for kind, entry in observations.items() if isinstance(entry, dict)
+        }
+    return results
+
+
 def cancel_workflow(db: Session, organization_id: str, run_id: int) -> WorkflowRun:
     run = get_workflow(db, organization_id, run_id)
     if run is None:
@@ -158,12 +172,11 @@ def record_observation(
         raise ValueError("Visibility measurement is only available after the audit step")
     if observation_type not in {"ai_visibility"}:
         raise ValueError("Unknown observation type")
-    results = json.loads(run.results_json or "{}")
-    observations = results.setdefault("observations", {})
-    observations[observation_type] = {
-        "result": payload,
-        "observed_at": _now(),
-    }
+    results = workflow_results(run)
+    entry = {"result": payload, "observed_at": _now()}
+    results.setdefault("observations", {})[observation_type] = entry
+    history = results.setdefault("observation_history", {}).setdefault(observation_type, [])
+    history.append(entry)
     run.results_json = json.dumps(results, ensure_ascii=False)
     commit_workflow_change(db)
     db.refresh(run)
