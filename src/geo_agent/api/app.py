@@ -10,6 +10,7 @@ from geo_agent.core.database import Base, SessionLocal, engine
 from geo_agent.core.config_service import get_config, save_config, validate_config
 from geo_agent.core.schemas import ConfigEnvelope, SiteConfig
 from geo_agent.core.skills import get_skill, list_skills
+from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="GEO Agent MCP", version="0.1.0")
@@ -68,3 +69,31 @@ def write_config(body: ConfigEnvelope, db: Session = Depends(db_session)):
 @app.post("/api/v1/config/validate", dependencies=[Depends(require_agent)])
 def check_config(body: ConfigEnvelope):
     return validate_config(body.config).model_dump()
+
+
+@app.post("/api/v1/workflows", dependencies=[Depends(require_agent)])
+def create_workflow(site_id: str = "default", db: Session = Depends(db_session)):
+    run = start_workflow(db, settings()["organization_id"], site_id)
+    return {"id": run.id, "status": run.status, "current_step": run.current_step}
+
+
+@app.get("/api/v1/workflows/{run_id}", dependencies=[Depends(require_agent)])
+def workflow_status(run_id: int, db: Session = Depends(db_session)):
+    run = get_workflow(db, settings()["organization_id"], run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Workflow run not found")
+    import json
+    return {"id": run.id, "status": run.status, "current_step": run.current_step,
+            "results": json.loads(run.results_json)}
+
+
+@app.post("/api/v1/workflows/{run_id}/steps/{step_id}", dependencies=[Depends(require_agent)])
+def workflow_submit_step(run_id: int, step_id: str, body: dict,
+                         db: Session = Depends(db_session)):
+    try:
+        run = submit_step(db, settings()["organization_id"], run_id, step_id, body)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"id": run.id, "status": run.status, "current_step": run.current_step}
