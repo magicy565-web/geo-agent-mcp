@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session
 
 from geo_agent.core.models import WorkflowRun
 
-STEPS = ["learn", "configure", "audit", "content", "review", "recommend"]
+# Review is a controlled transition, not an agent-submitted workflow step.
+STEPS = ["learn", "configure", "audit", "content", "recommend"]
+REVIEW_STEP = "review"
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 def start_workflow(db: Session, organization_id: str, site_id: str) -> WorkflowRun:
@@ -39,25 +45,29 @@ def submit_step(
     run = get_workflow(db, organization_id, run_id)
     if run is None:
         raise LookupError("Workflow run not found")
-    if run.status != "running":
-        raise ValueError("Workflow is not running")
+    if run.status not in {"running", "needs_revision", "blocked"}:
+        raise ValueError(f"Workflow cannot accept submissions while status is '{run.status}'")
     if run.current_step != step_id:
         raise ValueError(f"Expected step '{run.current_step}', received '{step_id}'")
     if step_id not in STEPS:
-        raise ValueError("Unknown workflow step")
+        raise ValueError("Unknown workflow step; review is performed through the reviewer endpoint")
 
-    results = json.loads(run.results_json)
-    results[step_id] = {
-        "result": result,
-        "submitted_at": datetime.now(timezone.utc).isoformat(),
-    }
+    results = json.loads(run.results_json or "{}")
+    entry = results.setdefault(step_id, {"submissions": []})
+    submission = {"result": result, "submitted_at": _now()}
+    entry.setdefault("submissions", []).append(submission)
+    entry["latest"] = submission
     run.results_json = json.dumps(results, ensure_ascii=False)
-    index = STEPS.index(step_id)
-    if index == len(STEPS) - 1:
+
+    run.status = "running"
+    if step_id == "recommend":
         run.status = "completed"
         run.current_step = ""
+    elif step_id == "content":
+        run.current_step = REVIEW_STEP
     else:
-        run.current_step = STEPS[index + 1]
+        run.current_step = STEPS[STEPS.index(step_id) + 1]
+
     db.commit()
     db.refresh(run)
     return run
