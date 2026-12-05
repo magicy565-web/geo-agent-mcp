@@ -106,7 +106,7 @@ async def measure_visibility_for_workflow(
         actual_host = (parsed.hostname or "").lower().removeprefix("www.")
         if actual_host and actual_host != expected_host.lower().removeprefix("www."):
             raise ValueError(
-                f"Limelit is configured for '{actual_host}', but this workflow site is "
+                f"Limelit property domain '{actual_host}' does not match configured site domain "
                 f"'{expected_host}'. Refusing to attach measurements to the wrong site."
             )
     elif setup.get("has_answers") is True:
