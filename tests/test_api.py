@@ -26,3 +26,50 @@ def test_skill_not_found(monkeypatch):
         headers={"Authorization": "Bearer test-secret"},
     )
     assert response.status_code == 404
+
+
+def test_review_endpoint_requires_separate_reviewer_token(monkeypatch):
+    monkeypatch.setitem(settings(), "api_token", "agent-secret")
+    monkeypatch.setitem(settings(), "review_token", "review-secret")
+    client = TestClient(app)
+    agent_headers = {"Authorization": "Bearer agent-secret"}
+    reviewer_headers = {"Authorization": "Bearer review-secret"}
+
+    created = client.post("/api/v1/workflows", headers=agent_headers)
+    assert created.status_code == 200
+    run_id = created.json()["id"]
+
+    for step in ("learn", "configure", "audit", "content"):
+        response = client.post(
+            f"/api/v1/workflows/{run_id}/steps/{step}",
+            headers=agent_headers,
+            json={"submitted": step},
+        )
+        assert response.status_code == 200
+
+    review_payload = {
+        "decision": "PASS",
+        "feedback": "Reviewed and accepted.",
+        "evidence": ["https://example.com/evidence"],
+        "reviewer_label": "independent-reviewer",
+    }
+    denied = client.post(
+        f"/api/v1/workflows/{run_id}/review",
+        headers=agent_headers,
+        json=review_payload,
+    )
+    assert denied.status_code == 401
+
+    accepted = client.post(
+        f"/api/v1/workflows/{run_id}/review",
+        headers=reviewer_headers,
+        json=review_payload,
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["workflow_status"] == "running"
+
+    feedback = client.get(
+        f"/api/v1/workflows/{run_id}/feedback", headers=agent_headers
+    )
+    assert feedback.status_code == 200
+    assert feedback.json()["feedback"][0]["decision"] == "PASS"
