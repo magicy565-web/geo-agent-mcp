@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from geo_agent.core.models import Recommendation
+from geo_agent.core.workflow_service import get_workflow
 
 
 def create_recommendation(
@@ -14,6 +15,11 @@ def create_recommendation(
     evidence = payload.get("evidence") or []
     if not evidence:
         raise ValueError("At least one evidence reference is required")
+    run_id = payload.get("workflow_run_id")
+    if run_id is not None:
+        run = get_workflow(db, organization_id, run_id)
+        if run is None or run.site_id != payload["site_id"]:
+            raise LookupError("Related workflow run was not found for this organization and site")
     row = Recommendation(
         organization_id=organization_id,
         site_id=payload["site_id"],
