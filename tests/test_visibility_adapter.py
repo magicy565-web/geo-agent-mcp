@@ -5,7 +5,9 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from geo_agent.core.config import settings
+from geo_agent.core.config_service import save_config
 from geo_agent.core.database import Base
+from geo_agent.core.schemas import SiteConfig
 from geo_agent.core.visibility_service import fetch_visibility_snapshot, measure_visibility_for_workflow
 from geo_agent.core.workflow_service import start_workflow, submit_step, record_observation, get_workflow
 
@@ -71,7 +73,7 @@ def test_visibility_measurement_rejects_wrong_limelit_property(monkeypatch):
         return {
             "provider": "limelit-open",
             "active_property": {
-                "domain": "different-company.com",
+                "website_domain": "different-company.com",
                 "setup": {"has_answers": True},
             },
         }
@@ -109,7 +111,7 @@ def test_visibility_measurement_stores_matching_limelit_property(monkeypatch):
         return {
             "provider": "limelit-open",
             "active_property": {
-                "domain": "example.com",
+                "website_domain": "example.com",
                 "setup": {"has_answers": True},
             },
         }
