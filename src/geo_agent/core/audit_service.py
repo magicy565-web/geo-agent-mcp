@@ -38,6 +38,11 @@ def run_configured_site_audit(
         load_plugins=False,
         check_links=False,
     )
+    audit_error = getattr(result, "error", None)
+    if audit_error:
+        # Do not advance the workflow when the upstream audit could not produce findings.
+        raise RuntimeError(f"GEO Optimizer could not complete the site audit: {audit_error}")
+
     details = asdict(result) if is_dataclass(result) else {}
     try:
         provider_version = version("geo-optimizer-skill")
