@@ -4,12 +4,12 @@ from mcp.server.fastmcp import FastMCP
 
 from geo_agent.core.config import settings
 from geo_agent.core.audit_service import run_configured_site_audit
-from geo_agent.core.visibility_service import fetch_visibility_snapshot
+from geo_agent.core.visibility_service import measure_visibility_for_workflow
 from geo_agent.core.database import Base, SessionLocal, engine
 from geo_agent.core.config_service import get_config, save_config, validate_config
 from geo_agent.core.schemas import AnomalySubmission, RecommendationSubmission, SiteConfig
 from geo_agent.core.skills import get_skill, list_skills
-from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step, record_observation
+from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
 from geo_agent.core.review_service import get_feedback
 from geo_agent.core.anomaly_service import anomaly_dict, list_anomalies, report_anomaly
 from geo_agent.core.recommendation_service import (
@@ -120,19 +120,11 @@ def geo_run_site_audit(site_id: str, workflow_run_id: int) -> dict:
 
 @mcp.tool()
 async def geo_measure_visibility(site_id: str, workflow_run_id: int, days: int = 30) -> dict:
-    """Measure AI search visibility through a connected Limelit Open MCP server."""
+    """Measure AI search visibility through Limelit and attach it to the matching site workflow."""
     with SessionLocal() as db:
-        run = get_workflow(db, settings()["organization_id"], workflow_run_id)
-        if run is None or run.site_id != site_id:
-            raise ValueError("Workflow run was not found for this organization and site")
-        if run.status != "running" or run.current_step not in {"content", "review", "recommend"}:
-            raise ValueError("Visibility measurement is only available after the audit step")
-        snapshot = await fetch_visibility_snapshot(days)
-        record_observation(
-            db, settings()["organization_id"], workflow_run_id,
-            site_id, "ai_visibility", snapshot,
+        return await measure_visibility_for_workflow(
+            db, settings()["organization_id"], site_id, workflow_run_id, days
         )
-        return snapshot
 
 
 @mcp.tool()
