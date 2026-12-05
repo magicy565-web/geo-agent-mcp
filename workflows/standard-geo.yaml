@@ -1,22 +1,30 @@
 version: 1
 id: standard-geo
 name: Standard GEO workflow
-description: Initial workflow definition; execution engine is introduced in V0.2.
+description: Agent-executed workflow with an independent reviewer gate.
 steps:
   - id: learn
     skill: geo-fundamentals
+    actor: agent
     output: learning_acknowledgement
   - id: configure
     skill: geo-configuration
+    actor: agent
     output: validated_site_config
   - id: audit
     skill: geo-audit
+    actor: agent
     output: audit_findings
   - id: content
     skill: geo-content
+    actor: agent
     output: content_opportunities
   - id: review
     skill: geo-review
+    actor: independent_reviewer
     output: review_decision
+    decisions: [PASS, NEEDS_REVISION, BLOCKED, REJECTED]
   - id: recommend
-    output: evidence_based_recommendations
+    skill: geo-optimization
+    actor: agent
+    output: evidence_linked_recommendations
