@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from geo_agent.core.anomaly_service import anomaly_dict, list_anomalies, report_anomaly
 from geo_agent.core.audit_service import run_configured_site_audit
@@ -11,6 +12,7 @@ from geo_agent.core.recommendation_service import (
     create_recommendation,
     list_recommendations,
     recommendation_dict,
+    suggest_recommendations,
 )
 from geo_agent.core.review_service import get_feedback
 from geo_agent.core.schemas import AnomalySubmission, RecommendationSubmission, SiteConfig
@@ -22,6 +24,7 @@ from geo_agent.core.workflow_service import (
     retry_workflow,
     start_workflow,
     submit_step,
+    workflow_results,
 )
 
 Base.metadata.create_all(bind=engine)
@@ -85,7 +88,6 @@ def geo_start_workflow(site_id: str = "default") -> dict:
 @mcp.tool()
 def geo_get_workflow(run_id: int) -> dict:
     """Get workflow status, submitted results and review feedback."""
-    import json
     with SessionLocal() as db:
         run = get_workflow(db, settings()["organization_id"], run_id)
         if run is None:
@@ -94,7 +96,7 @@ def geo_get_workflow(run_id: int) -> dict:
             "id": run.id,
             "status": run.status,
             "current_step": run.current_step,
-            "results": json.loads(run.results_json or "{}"),
+            "results": workflow_results(run),
             "feedback": get_feedback(db, settings()["organization_id"], run_id),
         }
 
@@ -165,6 +167,13 @@ def geo_get_anomalies(status: str = "") -> dict:
     with SessionLocal() as db:
         rows = list_anomalies(db, settings()["organization_id"], status or None)
         return {"anomalies": [anomaly_dict(row) for row in rows]}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+def geo_suggest_recommendations(run_id: int) -> dict[str, list[dict]]:
+    """Preview evidence-linked drafts after review. Submit a draft with geo_create_recommendation."""
+    with SessionLocal() as db:
+        return {"suggestions": suggest_recommendations(db, settings()["organization_id"], run_id)}
 
 
 @mcp.tool()

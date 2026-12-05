@@ -34,12 +34,12 @@
 - [x] Optional GEO Optimizer site-audit adapter
 - [x] Optional Limelit Open visibility adapter
 - [x] Minimal operator console
-- [ ] Connect audit and visibility findings to recommendation generation
+- [x] Generate evidence-linked recommendation drafts from stored audit and visibility findings
 
 ## Validation status
 
 The GitHub Actions test workflow installs the package on Python 3.11 and 3.12, checks dependencies and lint, and runs the full test suite outside the checkout. The suite exercises REST endpoints, MCP tools over stdio, and the Limelit adapter against a local MCP HTTP test server.
 
-Local verification on Windows with Python 3.12.14 passed all 47 tests against the installed wheel. Ruff and `pip check` also passed. The console controls were exercised in Edge against a local SQLite database. A separate PostgreSQL 16.2 check verified that a concurrent cancellation rolls back a pending review and that a retry restores the review state and feedback.
+Local verification on Windows with Python 3.11.18 and 3.12.14 passed all 80 tests on each version against the installed wheel. This includes previewing a suggestion, submitting it for review, and resolving its evidence after a later measurement. Ruff and `pip check` passed on both versions. Earlier checks covered the console controls in Edge against SQLite, and concurrent cancellation, review rollback and retry on PostgreSQL 16.2.
 
 Deployment checks still pending include building the Docker image, auditing an authorized site with GEO Optimizer, and measuring a configured property on a live Limelit deployment.

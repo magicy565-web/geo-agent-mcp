@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -25,6 +24,7 @@ from geo_agent.core.recommendation_service import (
     decide_recommendation,
     list_recommendations,
     recommendation_dict,
+    suggest_recommendations,
 )
 from geo_agent.core.review_service import get_feedback, review_workflow
 from geo_agent.core.schemas import (
@@ -45,6 +45,7 @@ from geo_agent.core.workflow_service import (
     retry_workflow,
     start_workflow,
     submit_step,
+    workflow_results,
 )
 
 Base.metadata.create_all(bind=engine)
@@ -138,7 +139,7 @@ def workflow_status(run_id: int, db: Session = Depends(db_session)):
         "id": run.id,
         "status": run.status,
         "current_step": run.current_step,
-        "results": json.loads(run.results_json or "{}"),
+        "results": workflow_results(run),
         "feedback": get_feedback(db, settings()["organization_id"], run_id),
     }
 
@@ -237,6 +238,19 @@ def anomaly_review(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return anomaly_dict(row)
+
+
+@app.get("/api/v1/workflows/{run_id}/recommendation-suggestions",
+         dependencies=[Depends(require_agent)])
+def workflow_recommendation_suggestions(run_id: int, db: Session = Depends(db_session)):
+    """Preview evidence-linked recommendations for a workflow after independent review."""
+    try:
+        suggestions = suggest_recommendations(db, settings()["organization_id"], run_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"suggestions": suggestions}
 
 
 @app.post("/api/v1/recommendations", dependencies=[Depends(require_agent)])

@@ -18,9 +18,11 @@ A lightweight, standalone backend that lets authorized AI agents learn GEO stand
 
 `learn → configure → audit → content → independent review → recommend`
 
-AI visibility measurement is an optional observation after the audit step and before content work. It does not alter the workflow step order.
+Agents can measure AI visibility after the audit to inform content work. A running workflow can refresh the measurement at the content, review or recommendation step. Each measurement is saved alongside the workflow results.
 
 You can cancel an active run from the console, REST API or MCP (`geo_cancel_workflow`). Retrying it (`geo_retry_workflow`) restores its previous status and step with its submissions and reviewer feedback intact. For example, a run cancelled during independent review returns to the same review gate. Completed and rejected runs are final.
+
+At the recommendation step, call `geo_suggest_recommendations(run_id)` to preview drafts from the saved audit and the latest visibility measurement. Each draft includes an action, acceptance criteria and references to the exact findings in the workflow. Submit a selected draft with `geo_create_recommendation` to send it for independent approval. Repeating the preview leaves the review queue unchanged.
 
 ## Quick start
 
@@ -70,6 +72,7 @@ Agent token required:
 - `POST /api/v1/site-audits`
 - `POST /api/v1/visibility-snapshots`
 - `GET /api/v1/workflows/{run_id}/feedback`
+- `GET /api/v1/workflows/{run_id}/recommendation-suggestions` returns a `suggestions` array. Each item can be sent directly to `POST /api/v1/recommendations`.
 - `POST /api/v1/anomalies`, `GET /api/v1/anomalies`
 - `POST /api/v1/recommendations`, `GET /api/v1/recommendations`
 

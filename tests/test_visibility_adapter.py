@@ -114,6 +114,30 @@ def test_visibility_observation_is_stored_on_workflow():
     assert '"limelit-open"' in current.results_json
 
 
+def test_existing_observation_keeps_its_evidence_index_after_remeasurement():
+    from geo_agent.core.workflow_service import workflow_results
+
+    db = make_session()
+    run = start_workflow(db, "org-a", "site-a")
+    for step in ("learn", "configure", "audit"):
+        submit_step(db, "org-a", run.id, step, {}, trusted_audit_result=step == "audit")
+    previous = {"observed_at": "2026-10-01T10:00:00Z", "result": {"window_days": 30}}
+    legacy_json = json.dumps({"observations": {"ai_visibility": previous}})
+    run.results_json = legacy_json
+    db.commit()
+    assert workflow_results(run)["observation_history"]["ai_visibility"] == [previous]
+    assert run.results_json == legacy_json
+
+    for days in (7, 90):
+        record_observation(db, "org-a", run.id, "site-a", "ai_visibility", {"window_days": days})
+    db.expire_all()
+    results = workflow_results(get_workflow(db, "org-a", run.id))
+    history = results["observation_history"]["ai_visibility"]
+    assert history[0] == previous
+    assert [entry["result"]["window_days"] for entry in history] == [30, 7, 90]
+    assert results["observations"]["ai_visibility"] == history[-1]
+
+
 @pytest.mark.parametrize(
     ("active", "error"),
     [

@@ -34,6 +34,10 @@ The backend stores step submission history and reviewer decisions. It does not r
 
 ## Measurement integrity
 
+At the recommendation step, the preview reads up to ten distinct GEO Optimizer actions in provider order. It also checks the latest Limelit overview for zero brand mentions or a reported zero share of site citations with evidence of external citations. These checks require a measured window with a single configured target and sufficient samples according to Limelit. Each draft references the stored values used to produce it.
+
+Visibility measurements retain their original position in `results.observation_history.ai_visibility`. Evidence links remain valid after remeasurement. For an older run that retained only its latest observation, that observation has index zero. Clients can continue to read the current measurement from `results.observations.ai_visibility`.
+
 - Limelit target access modes are retained as returned.
 - API model-with-search measurements and scraped consumer-surface measurements must not be averaged together.
 - Every reported percentage should include its answer sample count and time window.
