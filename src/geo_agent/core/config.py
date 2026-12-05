@@ -11,4 +11,6 @@ def settings() -> dict[str, str]:
         "review_token": os.getenv("GEO_REVIEW_TOKEN", ""),
         "database_url": os.getenv("DATABASE_URL", "sqlite:///./geo_agent.db"),
         "organization_id": os.getenv("GEO_ORGANIZATION_ID", "default"),
+        "limelit_mcp_url": os.getenv("LIMELIT_MCP_URL", "").rstrip("/"),
+        "limelit_mcp_token": os.getenv("LIMELIT_MCP_TOKEN", ""),
     }
