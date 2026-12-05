@@ -98,3 +98,41 @@ def test_agent_cannot_forge_audit_step_submission():
         assert "geo_run_site_audit" in str(exc)
     else:
         raise AssertionError("agents must not forge audit results")
+
+
+def test_failed_geo_optimizer_audit_does_not_advance_workflow(monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    package = ModuleType("geo_optimizer")
+    package.__path__ = []
+    core = ModuleType("geo_optimizer.core")
+    core.__path__ = []
+    audit_module = ModuleType("geo_optimizer.core.audit")
+    audit_module.run_full_audit = lambda *args, **kwargs: SimpleNamespace(
+        url="https://example.com",
+        error="Connection timed out",
+    )
+    monkeypatch.setitem(sys.modules, "geo_optimizer", package)
+    monkeypatch.setitem(sys.modules, "geo_optimizer.core", core)
+    monkeypatch.setitem(sys.modules, "geo_optimizer.core.audit", audit_module)
+
+    db = make_session()
+    config = SiteConfig(
+        site_url="https://example.com",
+        organization_name="Example",
+        allowed_actions=["read", "audit"],
+    )
+    save_config(db, "org-a", config)
+    run = start_workflow(db, "org-a", "default")
+    for step in ("learn", "configure"):
+        run = submit_step(db, "org-a", run.id, step, {"ok": True})
+
+    try:
+        run_configured_site_audit(db, "org-a", "default", run.id)
+    except RuntimeError as exc:
+        assert "could not complete" in str(exc)
+    else:
+        raise AssertionError("failed upstream audit must not advance the workflow")
+
+    assert run.current_step == "audit"
