@@ -10,6 +10,7 @@ A lightweight, standalone backend that lets authorized AI agents learn GEO stand
 - **Feedback:** review history is returned to the agent; NEEDS_REVISION and BLOCKED runs can be resubmitted at the current step.
 - **Anomaly review:** agents can report anomalies with evidence; reviewers can confirm, dismiss or resolve them.
 - **Recommendations:** agents can create recommendations with evidence and acceptance criteria; reviewers can approve or reject them.
+- **Minimal console:** a small operator page at `/` for viewing workflows, feedback, anomalies and recommendations.
 
 ## Workflow
 
@@ -29,6 +30,8 @@ uvicorn geo_agent.api.app:app --reload
 ```
 
 Use different random values for agent and reviewer tokens. The default local database is SQLite. Set `DATABASE_URL` to a PostgreSQL DSN for deployment.
+
+Open `http://127.0.0.1:8000/` for the minimal console.
 
 ## MCP
 
@@ -66,7 +69,7 @@ All protected endpoints use `Authorization: Bearer <token>`, with `GEO_AGENT_API
 - MCP stdio should only be exposed to a trusted local process.
 - Workflow submissions are agent-driven; there is no autonomous scheduler or LLM runtime in this backend.
 - Review decisions are separated by credential, but reviewer identities and fine-grained roles are not yet managed individually.
-- Recommendations require evidence references but the backend does not yet independently verify the truth of external evidence.
+- Recommendations require evidence references but the backend does not independently verify the truth of external evidence.
 - No website publishing is performed.
 - GEO improvements cannot guarantee ChatGPT inclusion, ranking or citations.
 
