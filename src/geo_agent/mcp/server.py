@@ -7,6 +7,7 @@ from geo_agent.core.database import Base, SessionLocal, engine
 from geo_agent.core.config_service import get_config, save_config, validate_config
 from geo_agent.core.schemas import SiteConfig
 from geo_agent.core.skills import get_skill, list_skills
+from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
 
 Base.metadata.create_all(bind=engine)
 mcp = FastMCP("geo-agent-mcp")
@@ -58,3 +59,33 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+@mcp.tool()
+def geo_start_workflow(site_id: str = "default") -> dict:
+    """Start a persisted standard GEO workflow for the configured organization."""
+    with SessionLocal() as db:
+        run = start_workflow(db, settings()["organization_id"], site_id)
+        return {"id": run.id, "status": run.status, "current_step": run.current_step}
+
+
+@mcp.tool()
+def geo_get_workflow(run_id: int) -> dict:
+    """Get the current status and submitted step results for a GEO workflow."""
+    import json
+    with SessionLocal() as db:
+        run = get_workflow(db, settings()["organization_id"], run_id)
+        if run is None:
+            raise ValueError("Workflow run not found")
+        return {"id": run.id, "status": run.status, "current_step": run.current_step,
+                "results": json.loads(run.results_json)}
+
+
+@mcp.tool()
+def geo_submit_workflow_step(run_id: int, step_id: str, result: dict) -> dict:
+    """Submit the current workflow step result; steps must be completed in order."""
+    with SessionLocal() as db:
+        run = submit_step(db, settings()["organization_id"], run_id, step_id, result)
+        return {"id": run.id, "status": run.status, "current_step": run.current_step}
+
+
