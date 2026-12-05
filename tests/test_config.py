@@ -20,3 +20,11 @@ def test_config_rejects_empty_allowed_actions():
     )
     result = validate_config(config)
     assert not result.valid
+
+
+def test_audit_permission_is_opt_in_by_default():
+    config = SiteConfig(
+        site_url="https://example.com",
+        organization_name="Example Manufacturing",
+    )
+    assert config.allowed_actions == ["read"]
