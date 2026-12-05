@@ -1,19 +1,36 @@
 from __future__ import annotations
 
+import json
+
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from geo_agent.api.auth import require_agent
+from geo_agent.api.auth import require_agent, require_reviewer
 from geo_agent.core.config import settings
 from geo_agent.core.database import Base, SessionLocal, engine
 from geo_agent.core.config_service import get_config, save_config, validate_config
-from geo_agent.core.schemas import ConfigEnvelope, SiteConfig
+from geo_agent.core.schemas import (
+    AnomalyReview,
+    AnomalySubmission,
+    ConfigEnvelope,
+    RecommendationDecision,
+    RecommendationSubmission,
+    ReviewSubmission,
+)
 from geo_agent.core.skills import get_skill, list_skills
 from geo_agent.core.workflow_service import get_workflow, start_workflow, submit_step
+from geo_agent.core.review_service import get_feedback, review_workflow
+from geo_agent.core.anomaly_service import (
+    anomaly_dict, list_anomalies, report_anomaly, review_anomaly,
+)
+from geo_agent.core.recommendation_service import (
+    create_recommendation, decide_recommendation, list_recommendations,
+    recommendation_dict,
+)
 
 Base.metadata.create_all(bind=engine)
-app = FastAPI(title="GEO Agent MCP", version="0.1.0")
+app = FastAPI(title="GEO Agent MCP", version="0.5.0")
 
 
 def db_session():
@@ -34,8 +51,14 @@ def health():
 @app.get("/api/v1/access", dependencies=[Depends(require_agent)])
 def access():
     cfg = settings()
-    return {"authorized": True, "organization_id": cfg["organization_id"],
-            "capabilities": ["geo_learning", "site_config", "config_validation"]}
+    return {
+        "authorized": True,
+        "organization_id": cfg["organization_id"],
+        "capabilities": [
+            "geo_learning", "site_config", "config_validation", "workflow",
+            "feedback", "anomaly_reporting", "recommendations",
+        ],
+    }
 
 
 @app.get("/api/v1/skills", dependencies=[Depends(require_agent)])
@@ -82,14 +105,20 @@ def workflow_status(run_id: int, db: Session = Depends(db_session)):
     run = get_workflow(db, settings()["organization_id"], run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Workflow run not found")
-    import json
-    return {"id": run.id, "status": run.status, "current_step": run.current_step,
-            "results": json.loads(run.results_json)}
+    return {
+        "id": run.id,
+        "status": run.status,
+        "current_step": run.current_step,
+        "results": json.loads(run.results_json or "{}"),
+        "feedback": get_feedback(db, settings()["organization_id"], run_id),
+    }
 
 
-@app.post("/api/v1/workflows/{run_id}/steps/{step_id}", dependencies=[Depends(require_agent)])
-def workflow_submit_step(run_id: int, step_id: str, body: dict,
-                         db: Session = Depends(db_session)):
+@app.post("/api/v1/workflows/{run_id}/steps/{step_id}",
+          dependencies=[Depends(require_agent)])
+def workflow_submit_step(
+    run_id: int, step_id: str, body: dict, db: Session = Depends(db_session)
+):
     try:
         run = submit_step(db, settings()["organization_id"], run_id, step_id, body)
     except LookupError as exc:
@@ -97,3 +126,92 @@ def workflow_submit_step(run_id: int, step_id: str, body: dict,
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"id": run.id, "status": run.status, "current_step": run.current_step}
+
+
+@app.post("/api/v1/workflows/{run_id}/review",
+          dependencies=[Depends(require_reviewer)])
+def workflow_review(
+    run_id: int, body: ReviewSubmission, db: Session = Depends(db_session)
+):
+    try:
+        record, status = review_workflow(
+            db, settings()["organization_id"], run_id, body.decision,
+            body.feedback, body.evidence, body.reviewer_label,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"review_id": record.id, "decision": record.decision, "workflow_status": status}
+
+
+@app.get("/api/v1/workflows/{run_id}/feedback",
+         dependencies=[Depends(require_agent)])
+def workflow_feedback(run_id: int, db: Session = Depends(db_session)):
+    if get_workflow(db, settings()["organization_id"], run_id) is None:
+        raise HTTPException(status_code=404, detail="Workflow run not found")
+    return {"feedback": get_feedback(db, settings()["organization_id"], run_id)}
+
+
+@app.post("/api/v1/anomalies", dependencies=[Depends(require_agent)])
+def create_anomaly(body: AnomalySubmission, db: Session = Depends(db_session)):
+    row = report_anomaly(db, settings()["organization_id"], body.model_dump())
+    return anomaly_dict(row)
+
+
+@app.get("/api/v1/anomalies", dependencies=[Depends(require_agent)])
+def anomalies(status: str | None = None, db: Session = Depends(db_session)):
+    return {"anomalies": [
+        anomaly_dict(row) for row in
+        list_anomalies(db, settings()["organization_id"], status)
+    ]}
+
+
+@app.post("/api/v1/anomalies/{anomaly_id}/review",
+          dependencies=[Depends(require_reviewer)])
+def anomaly_review(
+    anomaly_id: int, body: AnomalyReview, db: Session = Depends(db_session)
+):
+    try:
+        row = review_anomaly(
+            db, settings()["organization_id"], anomaly_id, body.decision, body.note
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return anomaly_dict(row)
+
+
+@app.post("/api/v1/recommendations", dependencies=[Depends(require_agent)])
+def recommendation_create(
+    body: RecommendationSubmission, db: Session = Depends(db_session)
+):
+    row = create_recommendation(db, settings()["organization_id"], body.model_dump())
+    return recommendation_dict(row)
+
+
+@app.get("/api/v1/recommendations", dependencies=[Depends(require_agent)])
+def recommendations(status: str | None = None, db: Session = Depends(db_session)):
+    return {"recommendations": [
+        recommendation_dict(row) for row in
+        list_recommendations(db, settings()["organization_id"], status)
+    ]}
+
+
+@app.post("/api/v1/recommendations/{recommendation_id}/decision",
+          dependencies=[Depends(require_reviewer)])
+def recommendation_decision(
+    recommendation_id: int, body: RecommendationDecision,
+    db: Session = Depends(db_session),
+):
+    try:
+        row = decide_recommendation(
+            db, settings()["organization_id"], recommendation_id,
+            body.decision, body.note,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return recommendation_dict(row)
