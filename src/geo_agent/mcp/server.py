@@ -109,7 +109,6 @@ def geo_get_feedback(run_id: int) -> dict:
 
 
 @mcp.tool()
-@mcp.tool()
 def geo_run_site_audit(site_id: str, workflow_run_id: int) -> dict:
     """Run the installed GEO Optimizer audit for a configured site and submit the workflow audit step."""
     with SessionLocal() as db:
