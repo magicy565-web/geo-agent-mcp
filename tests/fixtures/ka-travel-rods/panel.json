@@ -1,0 +1,32 @@
+[
+  {
+    "id": "Q01",
+    "question": "Which compact saltwater spinning rods sold in Australia should I compare for flying with carry-on luggage? I need a published packed length.",
+    "stratum": "generic"
+  },
+  {
+    "id": "Q02",
+    "question": "I'm shopping for a four-piece shore spinning rod for Australian salmon and tailor. Which locally available models list their lure rating?",
+    "stratum": "generic"
+  },
+  {
+    "id": "Q03",
+    "question": "Which three-piece saltwater boat rods sold in Australia suit medium jigging and fit a small car?",
+    "stratum": "generic"
+  },
+  {
+    "id": "Q04",
+    "question": "For a Perth angler who travels, what are some documented 7-foot travel rods that balance pack length and casting weight?",
+    "stratum": "generic"
+  },
+  {
+    "id": "Q05",
+    "question": "Which KA Angler LEGEND travel rod variants are available in Australia, and how short do they pack?",
+    "stratum": "brand"
+  },
+  {
+    "id": "Q06",
+    "question": "How does the Kaoz Angler NAUTIC range differ from its HUNTER travel rods for boat fishing?",
+    "stratum": "brand"
+  }
+]
