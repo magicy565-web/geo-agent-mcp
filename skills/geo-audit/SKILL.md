@@ -1,6 +1,6 @@
 ---
 name: geo-audit
-description: Audit a supplied product page for generative engine optimization (GEO). Trace buyer-facing claims to original passages, propose verifiable edits, and prepare an independent review.
+description: Audit a product page or a Site Builder preview against buyer questions. Trace claims to evidence, give the editor specific repairs, and independently recheck the revision.
 ---
 
 # GEO product-page audit
@@ -14,6 +14,8 @@ Identify the source file or URL, the capture date or revision when known, and ho
 Distinguish what the text supports from what still needs a source. When two passages disagree, cite both and request the authoritative specification. An omission in an excerpt establishes only what a buyer can learn from that excerpt. Page copy alone cannot establish crawler access, indexing, AI citations or rankings. Mark these as unmeasured unless you have a separate observation.
 
 ## Recommend an edit
+
+For a preview with several buyer questions, use the [buyer-question review](references/buyer-questions.md) to report coverage, route gaps to the editor or product owner, and recheck a revised candidate.
 
 For each material finding, identify the buyer question, cite the evidence IDs, name the passage to edit, and give an acceptance check that another person can perform on revised copy. For missing facts, specify what the editor should verify before adding them. Prioritize edits that would prevent a buyer from choosing the wrong variant or relying on an unsupported claim. When the copy already answers the question clearly, record that finding without manufacturing a change.
 
