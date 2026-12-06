@@ -1,0 +1,38 @@
+{
+  "source": "product-page.md",
+  "version": "1.0",
+  "question": "Which Pico 2 variant offers wireless connectivity, and what price can I rely on for that variant?",
+  "answer": "Only Raspberry Pi Pico 2 W offers 2.4GHz 802.11n wireless LAN and Bluetooth 5.2 [E1]. The opening price is “from $5” [E2]. Neither of the two excerpts captured on 2026-12-06 names a price for the W. Check a reseller offer for the Pico 2 W to confirm its price.",
+  "evidence": [
+    {
+      "id": "E1",
+      "section": "Specification — wireless",
+      "quote": "2.4GHz 802.11n wireless LAN and Bluetooth 5.2 (Raspberry Pi Pico 2 W only)"
+    },
+    {
+      "id": "E2",
+      "section": "Opening price",
+      "quote": "Available now from $5."
+    }
+  ],
+  "recommendations": [
+    {
+      "id": "R1",
+      "finding": "The wireless specification identifies the W clearly, but the opening price leaves a buyer choosing the W without a variant-specific price.",
+      "evidence": [
+        "E1",
+        "E2"
+      ],
+      "action": "In the opening price passage, keep the “from” qualifier and add a link labelled “Check Raspberry Pi Pico 2 W pricing” to a verified W offer. If quoting a W price, first verify the model, amount, currency and market against that offer.",
+      "acceptance_criteria": "Read the revised opening price passage. The starting price still says “from”, and the W pricing link names the model and opens an offer that explicitly lists Raspberry Pi Pico 2 W. If the passage gives a W price, its amount, currency and market match that offer."
+    }
+  ],
+  "unmeasured": [
+    "Live reseller and checkout price for Raspberry Pi Pico 2 W",
+    "Crawler access",
+    "Indexing",
+    "AI citations",
+    "Rankings"
+  ],
+  "review_status": "pending independent review"
+}
