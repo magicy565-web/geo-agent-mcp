@@ -1,6 +1,10 @@
-# GEO Agent MCP
+# GEO skills and optional MCP service
 
-A lightweight, standalone backend that lets authorized AI agents learn GEO standards, load organization-specific configuration, and follow a reviewed GEO workflow.
+Start with [the GEO audit skill](skills/geo-audit/SKILL.md) to audit a product page from saved text or HTML. Give your agent the skill folder, the page and a buyer question. It returns original passages, evidence-linked edits and acceptance criteria. Give that draft and the same page copy to a separate reviewer.
+
+To try it offline, use the [Pico 2 product-page excerpts](skills/geo-audit/references/product-page.md) and the question at the end of the skill. The example includes a [worked audit](skills/geo-audit/references/audit.json) and an [independent review](skills/geo-audit/references/review.md). Only the files in `skills/geo-audit/` are needed.
+
+The optional Python service described below adds live technical audits, workflow storage and separately authenticated review.
 
 ## Implemented capabilities
 
@@ -24,7 +28,7 @@ You can cancel an active run from the console, REST API or MCP (`geo_cancel_work
 
 At the recommendation step, call `geo_suggest_recommendations(run_id)` to preview drafts from the saved audit and the latest visibility measurement. Each draft includes an action, acceptance criteria and references to the exact findings in the workflow. Submit a selected draft with `geo_create_recommendation` to send it for independent approval. Repeating the preview leaves the review queue unchanged.
 
-## Quick start
+## Start the optional service
 
 ```bash
 python -m venv .venv
